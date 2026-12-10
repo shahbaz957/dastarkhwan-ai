@@ -1,39 +1,254 @@
-# Dastarkhwan AI — Hour 0–2 Contract Pack (drop into repo root)
+# Dastarkhwan AI
 
-## v2 — 2026-12-10 evening, freeze THIS shape (supersedes v1 sent earlier today)
-Updated after the novelty-rules audit + 12-module triage, before anyone builds against v1:
-- Seed/menu: every item now has `type`, `aliases[]` (Urdu/Roman/English), `tags[]` (halal/veg), `prep_time_minutes`. Added `pepsi_345ml`, `sevenup_345ml` (ids follow existing `coke_345ml`) and **`deal_2`** (Rs 999, slots main/drink/side with `price_delta`). Top-level `rules`: cancel/change only placed/accepted, qty cap 20, cart cap Rs 50,000, PK phone pattern + masked read-back, fallback ladder (clarify → 2–3 options → handoff, max 2 failed clarifications), always-read-back list, ETA formula.
-- **Breaking vs v1:** cart-line `modifiers` is now an object (`{"spice_level":"mild"}`), not a list. Cart lines also carry `selections{}` (deal slots) and `person_label` (group ordering, optional).
-- Chat response adds `handoff_reason`, `clarification_count`, `eta_minutes`, `scheduled_for`, `recovered_session`, `evaluation{passed,mismatches[]}`. Orders add `can_cancel/can_change` (backend computes from status — UI only hides buttons), `phone_masked`, `kitchen_summary` for deals. Reservations add `starts_at` (ISO +05:00) + `readback` string.
-- New fixtures/endpoints: `chat_deal.json` (mock returns it on "deal 2"), `POST /orders/{id}/cancel`, `POST /feedback`, `GET /admin/analytics` (predefined aggregates only — no NL-SQL).
-- Scenarios 10 → **20**: S11 Urdu-script alias, S12 "do" ambiguity, S13 "ji" ambiguity, S14 deal substitution (Rs 1,049), S15 missing deal slot, S16 kal 8 baje read-back, S17 big-order limit, S18 veg filter, S19 fallback ladder, S20 cancel window. T extends 20 → 30.
-- Verified: mock + `test_contracts.sh` all green 2026-12-10 (menu asserts deal/aliases/tags/prep_time; deal chat asserts selections+total+evaluation; all scenario cart ids exist in seed). Demo totals unchanged: karahi half + 2 naan = Rs 1,575.
-- Still your call before freeze: 5% tax placeholder and menu ids (unchanged from v1).
+**An agentic restaurant operating system for Urdu–English customers.**
 
-Prepared 2026-12-10 evening PKT from `Integration_Plan_3Days_Independent.md`. PSL is parked; this is the no-PSL 3-day core. Purpose: Shahbaz commits this first, then **nobody waits for anybody**.
+Dastarkhwan AI lets customers order food by voice or text in natural Urdu–English mix, verifies every order before it reaches the kitchen, and helps the restaurant run its daily operations — kitchen queue, advance pickups, inventory, low-stock alerts, staff handoff, and owner analytics — from one system.
 
-## What's inside
-- `contracts/fixtures/*.json` — one example response per endpoint (menu, chat order/clarify/handoff, order confirm/status, admin queue, admin patches, reservations). F/H/A build against these exact field names.
-- `data/seed_menu.json` — **dummy** 15-item menu (incl. deal_2). Shahbaz (QA) may add items/deals/aliases, but existing ids AND prices stay frozen unless the same PR also updates every fixture/scenario total that uses them — otherwise the Rs 1,575 / Rs 1,049 demo totals silently break. `seekh_kebab` is `available:false` on purpose for the sold-out demo. Tax = 5% **placeholder**, rounded to nearest rupee — confirm real rate before demo, totals in fixtures/scenarios assume it.
-- `eval/scenarios.json` — 20 starter benchmark scenarios (T extends to 30, same format). Includes sold-out substitution, allergy block (kheer/tree_nuts → empty cart), ambiguous-size clarify, and vague-confirmation-must-not-place-order. `expected_total` includes the 5% placeholder tax.
-- `mock_server.py` — zero-dependency mock backend. `python3 mock_server.py` → `http://localhost:8000`. CORS open for Next.js. `/chat` returns handoff fixture on complaint/help, clarify fixture on bare "karahi chahiye", else the demo cart (1 karahi half + 2 naan = Rs 1,575).
-- `test_contracts.sh` — curl smoke test for every endpoint against the mock (later: same script against the real backend).
+> **Core principle: LLM for language, code for truth, human for risk.**
+> The language model understands and speaks. Tools and the database own every fact (menu, price, availability, totals). A human steps in only when something is risky, unclear, or involves spending money.
 
-## Who uses what tonight (web-only, roles final 2026-12-10)
-- **Shahbaz (lead + QA):** commit this pack + team docs first, invite everyone. QA/data/evaluation/report (seed, scenarios 20 → 30, benchmark, failure log, slides, demo script) + supervision/merges. No mobile/Flutter.
-- **Abdullah (agent/backend):** real FastAPI/LangGraph in `backend/` behind these exact endpoints; test with `test_contracts.sh` + scenarios.
-- **Hafiz Talal (voice):** `web/src/features/voice/` only — STT/TTS/barge-in. He does NOT call `/chat` himself in the integrated app: he hands the transcript to Faizan via `onTranscript(text, {interrupted})`, Faizan's chat sends it, and the `reply_text` comes back to Hafiz Talal to speak. (Solo testing against the mock directly is fine.)
-- **Faizan (customer web):** `web/src/lib/api.ts` + `NEXT_PUBLIC_USE_MOCKS` flag; fixtures first, then mock, then real backend. Poll status every 3s. He is the single owner of the `POST /chat` call for both text and voice transcripts — one sender, no duplicate turns.
-- **Ali Hamza (admin web):** `web/src/app/admin/` + own `web/src/lib/admin-api.ts` — kitchen queue, status, availability, reservations, handoff inbox, evaluation display, analytics. Builds on admin fixtures, independent of Faizan.
+---
 
-## /chat request (exact)
-`POST /chat {session_id, message, channel: "text"|"voice", interrupted?: boolean}`
-- `interrupted: true` = customer spoke over the agent (barge-in). If a confirmation was pending (`needs_confirmation`), Abdullah's agent must cancel that pending confirmation, handle the new message as a correction/addition, and read back again — never place the order on a half-heard yes.
-- All 12 modules are in scope (working version of each): barge-in, session recovery, substitution, smart configuration, group ordering (`person_label`), scheduled + advance pickup ordering (`order_type: pickup`, `scheduled_for`, `pickup_code`, status scheduled→due_soon→preparing→ready_for_pickup→picked_up/cancelled/no_show, admin Advance Pickups board tracks completed vs pending, in-app reminder, no SMS), kitchen dashboard, workload ETA, staff handoff with approve/reject/modify + resume, post-call evaluator, feedback + failure analysis (`POST /feedback`, `GET /admin/failures`), owner analytics agent (`POST /admin/analytics/query`, predefined safe SQL only — LLM never writes raw SQL). Handoff action: `PATCH /admin/handoffs/{id}`.
+## The problem
 
-## Freeze rules (from integration plan)
-1. Contract change = Shahbaz updates fixture + mock + team docs + notifies all. Otherwise forbidden.
-2. Blocked >30 min on someone? Build against mock/fixture, log it for the integration window.
-3. Merge only at Day 1 / Day 2 evening integration windows; main must always demo.
-4. Demo fallback order: real backend → mock server → fixtures in UI. Text path must work even if voice dies.
-- Restaurant operations agent: recipe mapping per menu item, auto stock deduction on confirmed order, low-stock + expiry alerts, agent-drafted purchase orders (admin approves before any ordering), auto sold-out when ingredient finishes, wastage tracking, daily operations summary. Endpoints: `GET /admin/inventory`, `POST /admin/inventory/{id}/adjust`, `GET /admin/inventory/alerts`, `POST /admin/purchase-orders`, `PATCH /admin/purchase-orders/{id}`, `GET /admin/daily-summary`.
+Small restaurants in Pakistan lose orders and make mistakes every day:
+
+- Customers speak Urdu–English mix ("do chicken burger do, ek spicy"), but most ordering systems expect clean English forms.
+- Phone and counter orders are misheard: wrong quantity, wrong spice, missed allergy.
+- Kitchen, counter, and owner work disconnected — nobody knows stock is finished until a customer orders it.
+- Advance orders are written on paper and forgotten.
+
+Dastarkhwan AI solves this with one agent that serves both sides: the customer placing the order, and the restaurant fulfilling it.
+
+## What makes it agentic
+
+This is not a chatbot wrapper. The agent runs a decision loop:
+
+1. **Understands** the customer's intent (order, menu question, booking, advance pickup, status, complaint).
+2. **Acts through tools** — searches the real menu, builds the cart, checks availability, calculates totals in code. It never invents a dish, price, or discount.
+3. **Asks when unsure** — ambiguous words ("do" = 2 or "give", "ji" is not always yes), missing choices, and deal options trigger one clear clarification question.
+4. **Verifies its own work** — a verifier checks the cart against the conversation before confirmation; a post-order evaluator re-checks the final order against the transcript.
+5. **Pauses for humans** — confirmation, staff handoff, and purchase-order approval are explicit interrupts. The workflow resumes after the human decision.
+6. **Remembers** — conversation and cart persist by session, so an interrupted customer can continue where they left off.
+7. **Watches operations** — stock deduction, low-stock and expiry alerts, kitchen workload, and daily summaries happen automatically.
+
+## Features
+
+### Customer side
+- Voice and text ordering in Urdu–English code-switch, with menu alias matching (karahi / karhai / کڑاہی → same item)
+- Deals and combos with choices and substitutions (for example, Deal 2 with Pepsi instead of 7up)
+- Smart configuration: required choices (size, spice, deal slots) collected before adding to cart
+- Group ordering: items labelled per person, one combined total
+- Advance pickup booking with exact date/time read-back and a pickup code
+- Table reservations with normalized date/time ("kal 8 baje" → exact date and time)
+- Allergy, diet, and spice handling enforced in code
+- Order status tracking and early cancellation
+- Voice interruption (barge-in): customer can speak over the agent to correct the order
+- Session recovery after disconnection
+- Feedback rating after the order
+
+### Restaurant side
+- Live kitchen dashboard with order status workflow
+- Advance pickups board, tracked until picked up, cancelled, or no-show
+- Inventory tracking with recipe-based automatic stock deduction
+- Low-stock and expiry alerts with agent-drafted purchase orders (admin approves)
+- Automatic sold-out when an ingredient finishes, with substitution offered to customers
+- Kitchen workload-aware preparation time estimates
+- Context-preserving staff handoff: transcript, cart, and reason, with approve / reject / modify and resume
+- Post-order evaluation report for every order
+- Feedback and failure analysis by category
+- Owner analytics: plain-language questions answered from real database results
+- Daily operations summary: orders, revenue, top dish, cancellations, wastage, low stock
+
+## System architecture
+
+```mermaid
+flowchart LR
+    subgraph Customer["Customer"]
+        Voice[Voice<br/>STT + TTS + barge-in]
+        Web[Customer web<br/>menu, chat, cart, status]
+    end
+
+    subgraph Agent["Agent and backend"]
+        Router[LangGraph router]
+        Tools[Tools<br/>menu, cart, booking,<br/>inventory, analytics]
+        Verifier[Verifier + evaluator]
+        Rules[Rules in code<br/>allergy, limits, availability]
+        DB[(PostgreSQL<br/>menu, orders, inventory,<br/>sessions, traces)]
+    end
+
+    subgraph Restaurant["Restaurant"]
+        Kitchen[Kitchen dashboard]
+        Pickups[Advance pickups board]
+        Inventory[Inventory + alerts<br/>+ purchase orders]
+        Owner[Owner analytics<br/>+ daily summary]
+    end
+
+    Voice --> Web
+    Web -->|POST /chat| Router
+    Router --> Tools
+    Tools --> DB
+    Router --> Verifier
+    Verifier --> Rules
+    DB --> Kitchen
+    DB --> Pickups
+    DB --> Inventory
+    DB --> Owner
+```
+
+## Agent flow
+
+```mermaid
+flowchart TD
+    A[Customer message<br/>voice or text] --> B[Router<br/>order / menu / booking /<br/>advance pickup / status / complaint]
+    B --> C[Order node]
+    C --> D[Tools<br/>search menu, add to cart,<br/>deals, group labels, total]
+    D --> E{Verifier<br/>cart correct?<br/>allergy safe?<br/>choices complete?}
+    E -->|Unclear| F[Ask one<br/>clarification question]
+    F --> C
+    E -->|Sold out| G[Offer ranked<br/>substitutes]
+    G --> C
+    E -->|Correct| H[Read back +<br/>wait for confirmation]
+    H -->|Customer interrupts<br/>or changes| C
+    H -->|Confirmed| I[Save order<br/>pickup code if advance]
+    B -->|Complaint or stuck| J[Pause and hand off<br/>transcript + cart to staff]
+    J -->|Staff approves / modifies| C
+    I --> K[Kitchen queue]
+    I --> L[Deduct inventory<br/>by recipe]
+    L --> M{Stock check}
+    M -->|Low| N[Alert + draft<br/>purchase order]
+    N --> O{Admin approves?}
+    O -->|Yes| P[Stock received]
+    M -->|Finished / expired| Q[Auto sold-out]
+    Q --> D
+    I --> R[Evaluator report<br/>transcript vs final order]
+```
+
+## Example
+
+Customer, by voice: *"Kal 7 baje ke liye Deal 2 book kar do, Pepsi ke sath, kam mirch."*
+
+1. Speech is converted to text and sent to the agent.
+2. The agent finds Deal 2, applies the drink substitution and spice level, and checks tomorrow 7 PM against operating hours.
+3. The verifier checks the cart. The agent reads back: *"Deal 2, Pepsi, kam mirch, kal 7 baje pickup, total Rs 1,049. Confirm?"*
+4. On confirmation, the order is saved with a pickup code and appears on the admin Advance Pickups board.
+5. Ingredients are deducted from inventory. If stock runs low, an alert and draft purchase order appear for admin approval.
+6. Near pickup time, the kitchen starts preparing, marks the order ready, and marks it picked up when the customer arrives.
+7. The evaluator report and customer feedback are saved for quality tracking.
+
+## Technology stack
+
+| Layer | Technology |
+|---|---|
+| Agent | LangGraph + LangChain, tool calling, checkpointer, interrupts |
+| Backend | FastAPI (Python) |
+| Database | PostgreSQL |
+| Customer and admin web | Next.js (TypeScript, Tailwind CSS), one app |
+| Voice | Streaming STT/TTS with voice activity detection for barge-in |
+| Evaluation | Scenario benchmark with expected carts and totals |
+
+## Repository structure
+
+```
+dastarkhwan-ai/
+  backend/                  Agent and API (FastAPI + LangGraph)
+  web/                      One Next.js app
+    src/app/                Customer web
+    src/app/admin/          Admin and kitchen web
+    src/features/voice/     Voice module (STT, TTS, barge-in)
+    src/lib/api.ts          Customer API client
+    src/lib/admin-api.ts    Admin API client
+  contracts/fixtures/       Example API responses (the frozen contract)
+  data/seed_menu.json       Menu, deals, ingredients, recipes, operating hours
+  eval/scenarios.json       Benchmark scenarios with expected results
+  docs/team/                Team member guides
+  docs/report/              Project report and slides
+  mock_server.py            Mock backend for independent development
+  test_contracts.sh         API smoke tests
+```
+
+## Team
+
+| Member | Responsibility |
+|---|---|
+| Shahbaz | Team lead, QA, data, evaluation, report |
+| Abdullah | AI agent, backend, inventory logic |
+| Hafiz Talal | Voice: STT, TTS, barge-in |
+| Faizan | Customer web |
+| Ali Hamza | Admin web: kitchen, pickups, inventory, analytics |
+
+## API overview
+
+Customer endpoints:
+
+- `GET /menu`
+- `POST /chat` — `{session_id, message, channel, interrupted?}`
+- `POST /orders/confirm`, `GET /orders/{id}`, `POST /orders/{id}/cancel`
+- `POST /reservations`
+- `POST /feedback`
+
+Admin endpoints:
+
+- `GET /admin/queue`, `PATCH /admin/orders/{id}`, `PATCH /admin/menu/{id}`
+- `GET /admin/reservations`, `GET /admin/advance-pickups`
+- `PATCH /admin/handoffs/{id}` — approve, reject, or modify, then resume
+- `GET /admin/inventory`, `POST /admin/inventory/{id}/adjust`, `GET /admin/inventory/alerts`
+- `POST /admin/purchase-orders`, `PATCH /admin/purchase-orders/{id}`
+- `GET /admin/analytics`, `POST /admin/analytics/query`
+- `GET /admin/failures`, `GET /admin/daily-summary`
+
+Exact request and response shapes are defined by the JSON fixtures in `contracts/fixtures/`. Frontend and backend are built against these shapes, so every part can be developed and tested independently against the mock server.
+
+## Running the project
+
+Mock backend (no dependencies):
+
+```bash
+python3 mock_server.py
+# http://localhost:8000
+```
+
+Web app:
+
+```bash
+cd web
+npm install
+npm run dev
+# http://localhost:3000
+```
+
+Backend:
+
+```bash
+cd backend
+python -m venv venv
+pip install -r requirements.txt
+uvicorn main:app --reload --port 8000
+```
+
+Environment variables are listed in `.env.example`. Real keys stay in local `.env` files and are never committed.
+
+## Testing and evaluation
+
+- `test_contracts.sh` smoke-tests every API endpoint against the mock or real backend.
+- `eval/scenarios.json` contains benchmark scenarios covering alias matching, Urdu ambiguity, deal substitution, allergy blocking, group ordering, advance pickup, handoff, inventory alerts, and analytics. Each scenario defines the conversation turns and the expected cart, total, or behaviour.
+- Results are reported as exact-order match rate, pass/fail per scenario, clarification rate, response time, and voice recognition accuracy.
+
+## Design rules
+
+- The LLM never invents dishes, prices, availability, or totals.
+- Prices, tax, totals, dates, limits, and preparation estimates are computed in code.
+- A vague confirmation never places an order.
+- Allergy-unsafe items and substitutions are blocked in code.
+- Cancel and change are allowed only before preparation starts.
+- Phone numbers are validated, read back, and shown masked to staff.
+- Analytics answers come from real query results; the LLM never writes raw SQL.
+- Purchase orders are drafted by the agent and approved by a human before any ordering.
+
+## Future work
+
+- Mobile application
+- Pakistan Sign Language ordering for Deaf customers
+- Online payments and SMS notifications
+- Phone-call ordering
+- Supplier integration for automatic purchase-order delivery
