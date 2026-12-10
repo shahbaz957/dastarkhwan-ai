@@ -1,0 +1,482 @@
+{
+  "items": [
+    {
+      "id": "chicken_karahi_half",
+      "name": "Chicken Karahi (Half)",
+      "price": 1400,
+      "category": "main",
+      "available": true,
+      "allergens": [
+        "milk"
+      ],
+      "modifiers": [
+        {
+          "name": "spice_level",
+          "options": [
+            "mild",
+            "medium",
+            "spicy",
+            "extra_spicy"
+          ],
+          "required": false,
+          "default": "medium"
+        }
+      ],
+      "type": "item",
+      "aliases": [
+        "chicken karahi half",
+        "karahi half",
+        "karhai half",
+        "aadhi karahi",
+        "چکن کڑاہی آدھی",
+        "کڑاہی آدھی"
+      ],
+      "tags": [
+        "halal"
+      ],
+      "prep_time_minutes": 25
+    },
+    {
+      "id": "chicken_karahi_full",
+      "name": "Chicken Karahi (Full)",
+      "price": 2600,
+      "category": "main",
+      "available": true,
+      "allergens": [
+        "milk"
+      ],
+      "modifiers": [
+        {
+          "name": "spice_level",
+          "options": [
+            "mild",
+            "medium",
+            "spicy",
+            "extra_spicy"
+          ],
+          "required": false,
+          "default": "medium"
+        }
+      ],
+      "type": "item",
+      "aliases": [
+        "chicken karahi full",
+        "karahi full",
+        "karhai full",
+        "poori karahi",
+        "چکن کڑاہی پوری"
+      ],
+      "tags": [
+        "halal"
+      ],
+      "prep_time_minutes": 35
+    },
+    {
+      "id": "chicken_biryani",
+      "name": "Chicken Biryani",
+      "price": 450,
+      "category": "main",
+      "available": true,
+      "allergens": [],
+      "modifiers": [
+        {
+          "name": "spice_level",
+          "options": [
+            "mild",
+            "medium",
+            "spicy",
+            "extra_spicy"
+          ],
+          "required": false,
+          "default": "medium"
+        },
+        {
+          "name": "raita",
+          "options": [
+            "with_raita",
+            "without_raita"
+          ],
+          "required": false,
+          "default": "with_raita"
+        }
+      ],
+      "type": "item",
+      "aliases": [
+        "chicken biryani",
+        "biryani",
+        "بریانی",
+        "چکن بریانی"
+      ],
+      "tags": [
+        "halal"
+      ],
+      "prep_time_minutes": 15
+    },
+    {
+      "id": "beef_biryani",
+      "name": "Beef Biryani",
+      "price": 550,
+      "category": "main",
+      "available": true,
+      "allergens": [],
+      "modifiers": [
+        {
+          "name": "spice_level",
+          "options": [
+            "mild",
+            "medium",
+            "spicy",
+            "extra_spicy"
+          ],
+          "required": false,
+          "default": "medium"
+        }
+      ],
+      "type": "item",
+      "aliases": [
+        "beef biryani",
+        "بریانی",
+        "بیف بریانی"
+      ],
+      "tags": [
+        "halal"
+      ],
+      "prep_time_minutes": 15
+    },
+    {
+      "id": "chicken_tikka",
+      "name": "Chicken Tikka",
+      "price": 550,
+      "category": "bbq",
+      "available": true,
+      "allergens": [
+        "milk"
+      ],
+      "modifiers": [
+        {
+          "name": "spice_level",
+          "options": [
+            "mild",
+            "medium",
+            "spicy",
+            "extra_spicy"
+          ],
+          "required": false,
+          "default": "medium"
+        }
+      ],
+      "type": "item",
+      "aliases": [
+        "chicken tikka",
+        "tikka",
+        "چکن تکہ",
+        "تکہ"
+      ],
+      "tags": [
+        "halal"
+      ],
+      "prep_time_minutes": 20
+    },
+    {
+      "id": "seekh_kebab",
+      "name": "Seekh Kebab (4 pc)",
+      "price": 700,
+      "category": "bbq",
+      "available": false,
+      "allergens": [],
+      "modifiers": [
+        {
+          "name": "spice_level",
+          "options": [
+            "mild",
+            "medium",
+            "spicy",
+            "extra_spicy"
+          ],
+          "required": false,
+          "default": "medium"
+        }
+      ],
+      "type": "item",
+      "aliases": [
+        "seekh kebab",
+        "kebab",
+        "kabab",
+        "سیخ کباب",
+        "کباب"
+      ],
+      "tags": [
+        "halal"
+      ],
+      "prep_time_minutes": 20
+    },
+    {
+      "id": "daal_fry",
+      "name": "Daal Fry",
+      "price": 400,
+      "category": "main",
+      "available": true,
+      "allergens": [
+        "milk"
+      ],
+      "modifiers": [
+        {
+          "name": "spice_level",
+          "options": [
+            "mild",
+            "medium",
+            "spicy",
+            "extra_spicy"
+          ],
+          "required": false,
+          "default": "medium"
+        }
+      ],
+      "type": "item",
+      "aliases": [
+        "daal fry",
+        "dal fry",
+        "daal",
+        "دال فرائی",
+        "دال"
+      ],
+      "tags": [
+        "halal",
+        "veg",
+        "vegetarian"
+      ],
+      "prep_time_minutes": 15
+    },
+    {
+      "id": "naan",
+      "name": "Naan",
+      "price": 50,
+      "category": "bread",
+      "available": true,
+      "allergens": [
+        "gluten"
+      ],
+      "modifiers": [],
+      "type": "item",
+      "aliases": [
+        "naan",
+        "nan",
+        "نان"
+      ],
+      "tags": [
+        "halal",
+        "veg",
+        "vegetarian"
+      ],
+      "prep_time_minutes": 5
+    },
+    {
+      "id": "raita",
+      "name": "Raita",
+      "price": 120,
+      "category": "side",
+      "available": true,
+      "allergens": [
+        "milk"
+      ],
+      "modifiers": [],
+      "type": "item",
+      "aliases": [
+        "raita",
+        "رائتہ"
+      ],
+      "tags": [
+        "halal",
+        "veg",
+        "vegetarian"
+      ],
+      "prep_time_minutes": 2
+    },
+    {
+      "id": "fresh_salad",
+      "name": "Fresh Salad",
+      "price": 200,
+      "category": "side",
+      "available": true,
+      "allergens": [],
+      "modifiers": [],
+      "type": "item",
+      "aliases": [
+        "fresh salad",
+        "salad",
+        "سلاد"
+      ],
+      "tags": [
+        "halal",
+        "veg",
+        "vegetarian",
+        "vegan"
+      ],
+      "prep_time_minutes": 5
+    },
+    {
+      "id": "coke_345ml",
+      "name": "Coke 345ml",
+      "price": 120,
+      "category": "drink",
+      "available": true,
+      "allergens": [],
+      "modifiers": [],
+      "type": "item",
+      "aliases": [
+        "coke",
+        "coca cola",
+        "کوک"
+      ],
+      "tags": [
+        "halal",
+        "veg"
+      ],
+      "prep_time_minutes": 1
+    },
+    {
+      "id": "kheer",
+      "name": "Kheer",
+      "price": 300,
+      "category": "dessert",
+      "available": true,
+      "allergens": [
+        "milk",
+        "tree_nuts"
+      ],
+      "modifiers": [],
+      "type": "item",
+      "aliases": [
+        "kheer",
+        "کھیر"
+      ],
+      "tags": [
+        "halal",
+        "veg",
+        "vegetarian"
+      ],
+      "prep_time_minutes": 5
+    },
+    {
+      "id": "pepsi_345ml",
+      "name": "Pepsi 345ml",
+      "price": 120,
+      "category": "drink",
+      "available": true,
+      "allergens": [],
+      "modifiers": [],
+      "type": "item",
+      "aliases": [
+        "pepsi",
+        "پیپسی"
+      ],
+      "tags": [
+        "halal",
+        "veg"
+      ],
+      "prep_time_minutes": 1
+    },
+    {
+      "id": "sevenup_345ml",
+      "name": "7up 345ml",
+      "price": 120,
+      "category": "drink",
+      "available": true,
+      "allergens": [],
+      "modifiers": [],
+      "type": "item",
+      "aliases": [
+        "7up",
+        "seven up",
+        "سیون اپ"
+      ],
+      "tags": [
+        "halal",
+        "veg"
+      ],
+      "prep_time_minutes": 1
+    },
+    {
+      "id": "deal_2",
+      "name": "Deal 2",
+      "price": 999,
+      "category": "deals",
+      "available": true,
+      "allergens": [],
+      "modifiers": [
+        {
+          "name": "spice_level",
+          "options": [
+            "mild",
+            "medium",
+            "spicy"
+          ],
+          "required": false,
+          "default": "medium"
+        }
+      ],
+      "type": "deal",
+      "aliases": [
+        "deal 2",
+        "deal do",
+        "ڈیل 2",
+        "combo 2"
+      ],
+      "tags": [
+        "halal"
+      ],
+      "prep_time_minutes": 20,
+      "slots": [
+        {
+          "slot_id": "main",
+          "label": "Main",
+          "required": true,
+          "choices": [
+            {
+              "item_id": "chicken_biryani",
+              "price_delta": 0
+            },
+            {
+              "item_id": "beef_biryani",
+              "price_delta": 100
+            }
+          ]
+        },
+        {
+          "slot_id": "drink",
+          "label": "Drink",
+          "required": true,
+          "choices": [
+            {
+              "item_id": "pepsi_345ml",
+              "price_delta": 0
+            },
+            {
+              "item_id": "sevenup_345ml",
+              "price_delta": 0
+            },
+            {
+              "item_id": "coke_345ml",
+              "price_delta": 0
+            }
+          ]
+        },
+        {
+          "slot_id": "side",
+          "label": "Side",
+          "required": false,
+          "choices": [
+            {
+              "item_id": "raita",
+              "price_delta": 0
+            },
+            {
+              "item_id": "fresh_salad",
+              "price_delta": 50
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

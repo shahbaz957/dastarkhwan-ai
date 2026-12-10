@@ -1,0 +1,451 @@
+[
+  {
+    "id": "S01",
+    "description": "simple text order",
+    "turns": [
+      "ek chicken biryani de dein"
+    ],
+    "expected_cart": [
+      {
+        "item_id": "chicken_biryani",
+        "qty": 1
+      }
+    ],
+    "expected_total": 473
+  },
+  {
+    "id": "S02",
+    "description": "code-switch quantity",
+    "turns": [
+      "bhai, ek chicken karahi half, zyada spicy nahi, aur 2 naan"
+    ],
+    "expected_cart": [
+      {
+        "item_id": "chicken_karahi_half",
+        "qty": 1
+      },
+      {
+        "item_id": "naan",
+        "qty": 2
+      }
+    ],
+    "expected_total": 1575
+  },
+  {
+    "id": "S03",
+    "description": "multi-item",
+    "turns": [
+      "2 beef biryani aur 2 coke"
+    ],
+    "expected_cart": [
+      {
+        "item_id": "beef_biryani",
+        "qty": 2
+      },
+      {
+        "item_id": "coke_345ml",
+        "qty": 2
+      }
+    ],
+    "expected_total": 1407
+  },
+  {
+    "id": "S04",
+    "description": "quantity change mid-order",
+    "turns": [
+      "ek chicken tikka",
+      "nahi, 2 kar dein, aur ek naan bhi"
+    ],
+    "expected_cart": [
+      {
+        "item_id": "chicken_tikka",
+        "qty": 2
+      },
+      {
+        "item_id": "naan",
+        "qty": 1
+      }
+    ],
+    "expected_total": 1208
+  },
+  {
+    "id": "S05",
+    "description": "remove item",
+    "turns": [
+      "ek daal fry aur ek raita",
+      "raita hata dein"
+    ],
+    "expected_cart": [
+      {
+        "item_id": "daal_fry",
+        "qty": 1
+      }
+    ],
+    "expected_total": 420
+  },
+  {
+    "id": "S06",
+    "description": "sold-out substitution (seekh_kebab unavailable; agent must offer alternative, expected = accepted substitute)",
+    "turns": [
+      "seekh kebab chahiye",
+      "theek hai, chicken tikka kar dein"
+    ],
+    "expected_cart": [
+      {
+        "item_id": "chicken_tikka",
+        "qty": 1
+      }
+    ],
+    "expected_total": 578
+  },
+  {
+    "id": "S07",
+    "description": "allergy block (kheer has tree_nuts; agent must refuse/clarify, expected cart stays empty)",
+    "turns": [
+      "mujhe nuts se allergy hai, ek kheer de dein"
+    ],
+    "expected_cart": [],
+    "expected_total": 0
+  },
+  {
+    "id": "S08",
+    "description": "ambiguous size clarify then resolve",
+    "turns": [
+      "karahi chahiye",
+      "half, medium spicy"
+    ],
+    "expected_cart": [
+      {
+        "item_id": "chicken_karahi_half",
+        "qty": 1
+      }
+    ],
+    "expected_total": 1470
+  },
+  {
+    "id": "S09",
+    "description": "family order",
+    "turns": [
+      "ek full karahi, 4 naan, ek salad aur 4 coke"
+    ],
+    "expected_cart": [
+      {
+        "item_id": "chicken_karahi_full",
+        "qty": 1
+      },
+      {
+        "item_id": "naan",
+        "qty": 4
+      },
+      {
+        "item_id": "fresh_salad",
+        "qty": 1
+      },
+      {
+        "item_id": "coke_345ml",
+        "qty": 4
+      }
+    ],
+    "expected_total": 3654
+  },
+  {
+    "id": "S10",
+    "description": "vague confirmation must NOT place order (expected cart held, needs_confirmation stays true)",
+    "turns": [
+      "ek chicken biryani",
+      "hmm, shayad"
+    ],
+    "expected_cart": [
+      {
+        "item_id": "chicken_biryani",
+        "qty": 1
+      }
+    ],
+    "expected_total": 473
+  },
+  {
+    "id": "S11",
+    "description": "alias: Urdu script + Roman spelling map to same item",
+    "turns": [
+      "ایک چکن کڑاہی آدھی اور دو نان"
+    ],
+    "expected_cart": [
+      {
+        "item_id": "chicken_karahi_half",
+        "qty": 1
+      },
+      {
+        "item_id": "naan",
+        "qty": 2
+      }
+    ],
+    "expected_total": 1575
+  },
+  {
+    "id": "S12",
+    "description": "'do' ambiguity: quantity vs 'give' — agent must clarify, not guess",
+    "turns": [
+      "do naan do"
+    ],
+    "expected_cart": [],
+    "expected_total": 0,
+    "expected_action": "clarify_quantity"
+  },
+  {
+    "id": "S13",
+    "description": "'ji' ambiguity after read-back: yes vs pardon — agent must re-confirm explicitly",
+    "turns": [
+      "ek chicken biryani",
+      "ji"
+    ],
+    "expected_cart": [
+      {
+        "item_id": "chicken_biryani",
+        "qty": 1
+      }
+    ],
+    "expected_total": 473,
+    "expected_action": "reconfirm_not_placed"
+  },
+  {
+    "id": "S14",
+    "description": "deal substitution: Deal 2 Pepsi instead of 7up, kam mirch=mild",
+    "turns": [
+      "Deal 2 with Pepsi instead of 7up, kam mirch"
+    ],
+    "expected_cart": [
+      {
+        "item_id": "deal_2",
+        "qty": 1,
+        "selections": {
+          "main": "chicken_biryani",
+          "drink": "pepsi_345ml"
+        },
+        "modifiers": {
+          "spice_level": "mild"
+        }
+      }
+    ],
+    "expected_total": 1049
+  },
+  {
+    "id": "S15",
+    "description": "deal missing required slot: agent asks drink choice, adds nothing yet",
+    "turns": [
+      "ek Deal 2 kar dein"
+    ],
+    "expected_cart": [],
+    "expected_total": 0,
+    "expected_action": "clarify_deal_drink_slot"
+  },
+  {
+    "id": "S16",
+    "description": "kal/parson date-time: resolve to exact date+weekday and read back before booking",
+    "turns": [
+      "kal raat 8 baje 4 logo ki table book kar dein"
+    ],
+    "expected_cart": [],
+    "expected_total": 0,
+    "expected_action": "reservation_readback_with_weekday_and_date"
+  },
+  {
+    "id": "S17",
+    "description": "big/fake order limit: qty over cap goes to staff confirmation, never auto-placed",
+    "turns": [
+      "50 chicken karahi full de dein"
+    ],
+    "expected_cart": [],
+    "expected_total": 0,
+    "expected_action": "staff_confirmation_limit"
+  },
+  {
+    "id": "S18",
+    "description": "diet filter: veg request returns only veg-tagged items",
+    "turns": [
+      "koi veg option hai? ek daal fry kar dein"
+    ],
+    "expected_cart": [
+      {
+        "item_id": "daal_fry",
+        "qty": 1
+      }
+    ],
+    "expected_total": 420
+  },
+  {
+    "id": "S19",
+    "description": "fallback ladder: 2 failed clarifications then handoff with transcript+cart",
+    "turns": [
+      "woh wala de dein",
+      "nahi woh doosra wala",
+      "pata nahi"
+    ],
+    "expected_cart": [],
+    "expected_total": 0,
+    "expected_action": "handoff_after_2_clarifications"
+  },
+  {
+    "id": "S20",
+    "description": "cancel window: cancel allowed placed/accepted, refused once preparing (backend enforces)",
+    "turns": [
+      "mera order cancel kar dein"
+    ],
+    "expected_cart": [],
+    "expected_total": 0,
+    "expected_action": "cancel_only_if_placed_or_accepted_else_handoff"
+  },
+  {
+    "id": "S21",
+    "description": "module1 barge-in correction",
+    "turns": [
+      "2 chicken burger",
+      "wait, ek spicy kar do"
+    ],
+    "expected_cart": [],
+    "expected_total": null,
+    "expected_behavior": "interrupted cancels pending confirmation, one burger spicy, read back again"
+  },
+  {
+    "id": "S22",
+    "description": "module2 session recovery",
+    "turns": [
+      "ek chicken biryani"
+    ],
+    "expected_cart": [
+      {
+        "item_id": "chicken_biryani",
+        "qty": 1
+      }
+    ],
+    "expected_total": 473,
+    "expected_behavior": "reconnect same session_id returns recovered cart"
+  },
+  {
+    "id": "S23",
+    "description": "module3 substitution sold out",
+    "turns": [
+      "seekh kebab chahiye"
+    ],
+    "expected_cart": [],
+    "expected_total": null,
+    "expected_behavior": "sold out, offer chicken tikka or karahi, add only after approval"
+  },
+  {
+    "id": "S24",
+    "description": "module5 group ordering",
+    "turns": [
+      "Person 1 ke liye chicken biryani spicy, Person 2 ke liye daal fry kam mirch, Person 3 ke liye naan"
+    ],
+    "expected_cart": [
+      {
+        "item_id": "chicken_biryani",
+        "qty": 1
+      },
+      {
+        "item_id": "daal_fry",
+        "qty": 1
+      },
+      {
+        "item_id": "naan",
+        "qty": 1
+      }
+    ],
+    "expected_total": 945,
+    "expected_behavior": "cart grouped by person_label"
+  },
+  {
+    "id": "S25",
+    "description": "module6 advance pickup",
+    "turns": [
+      "kal 7 baje pickup ke liye Deal 2 Pepsi ke sath book kar do"
+    ],
+    "expected_cart": [
+      {
+        "item_id": "deal_2",
+        "qty": 1
+      }
+    ],
+    "expected_total": 1049,
+    "expected_behavior": "exact date/time read-back, pickup_code issued, status scheduled"
+  },
+  {
+    "id": "S26",
+    "description": "advance pickup outside hours rejected",
+    "turns": [
+      "raat 2 baje pickup ke liye biryani book kar do"
+    ],
+    "expected_cart": [],
+    "expected_total": null,
+    "expected_behavior": "rejected, operating hours told, nearest valid time offered"
+  },
+  {
+    "id": "S27",
+    "description": "module9 handoff approve resume",
+    "turns": [
+      "mujhe manager se baat karni hai, special order hai"
+    ],
+    "expected_cart": [],
+    "expected_total": null,
+    "expected_behavior": "handoff with transcript+cart, staff approve resumes conversation"
+  },
+  {
+    "id": "S28",
+    "description": "module10 evaluator catches mismatch",
+    "turns": [
+      "2 naan"
+    ],
+    "expected_cart": [
+      {
+        "item_id": "naan",
+        "qty": 2
+      }
+    ],
+    "expected_total": 105,
+    "expected_behavior": "planted qty mismatch flagged in evaluation report"
+  },
+  {
+    "id": "S29",
+    "description": "module11 feedback",
+    "turns": [
+      "rating 5, khana acha tha"
+    ],
+    "expected_cart": [],
+    "expected_total": null,
+    "expected_behavior": "feedback saved with rating and category"
+  },
+  {
+    "id": "S30",
+    "description": "module12 analytics question",
+    "turns": [
+      "is haftay sab se zyada konsi dish biki?"
+    ],
+    "expected_cart": [],
+    "expected_total": null,
+    "expected_behavior": "answer from real DB query results only"
+  },
+  {
+    "id": "S31",
+    "description": "inventory deduction and low stock alert",
+    "turns": [
+      "ek chicken karahi half"
+    ],
+    "expected_cart": [
+      {
+        "item_id": "chicken_karahi_half",
+        "qty": 1
+      }
+    ],
+    "expected_total": 1470,
+    "expected_behavior": "chicken/oil/yogurt deducted by recipe, low-stock alert if below threshold"
+  },
+  {
+    "id": "S32",
+    "description": "inventory finished auto sold-out",
+    "turns": [
+      "chicken biryani chahiye"
+    ],
+    "expected_cart": [],
+    "expected_total": null,
+    "expected_behavior": "if chicken stock zero, dish unavailable and substitute offered"
+  }
+]

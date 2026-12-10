@@ -1,0 +1,17 @@
+{
+  "alerts": [
+    {
+      "type": "low_stock",
+      "ingredient_id": "yogurt",
+      "message": "Yogurt low: 6 kg left, threshold 2 kg, expires 2026-12-12",
+      "suggested_order_qty": 10,
+      "unit": "kg"
+    },
+    {
+      "type": "expiry",
+      "ingredient_id": "yogurt",
+      "message": "Yogurt expires in 2 days",
+      "expiry_date": "2026-12-12"
+    }
+  ]
+}

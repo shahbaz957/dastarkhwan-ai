@@ -1,0 +1,23 @@
+{
+  "session_id": "demo-session-1",
+  "reply_text": "Karahi half ya full? / Half karahi or full karahi?",
+  "cart": {
+    "items": [],
+    "subtotal": 0,
+    "tax": 0,
+    "total": 0
+  },
+  "needs_confirmation": false,
+  "order_id": null,
+  "order_status": null,
+  "handoff": false,
+  "handoff_reason": null,
+  "clarification_count": 1,
+  "eta_minutes": null,
+  "scheduled_for": null,
+  "recovered_session": false,
+  "evaluation": {
+    "passed": true,
+    "mismatches": []
+  }
+}

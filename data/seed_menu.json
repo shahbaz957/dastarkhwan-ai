@@ -1,0 +1,753 @@
+{
+  "currency": "PKR",
+  "tax_rate_placeholder": 0.05,
+  "note": "Final plan seed: menu + deals + ingredients/inventory + recipes + operating hours. Existing ids/prices frozen. Tax 5% placeholder.",
+  "items": [
+    {
+      "id": "chicken_karahi_half",
+      "name": "Chicken Karahi (Half)",
+      "price": 1400,
+      "category": "main",
+      "available": true,
+      "allergens": [
+        "milk"
+      ],
+      "modifiers": [
+        {
+          "name": "spice_level",
+          "options": [
+            "mild",
+            "medium",
+            "spicy",
+            "extra_spicy"
+          ],
+          "required": false,
+          "default": "medium"
+        }
+      ],
+      "type": "item",
+      "aliases": [
+        "chicken karahi half",
+        "karahi half",
+        "karhai half",
+        "aadhi karahi",
+        "چکن کڑاہی آدھی",
+        "کڑاہی آدھی"
+      ],
+      "tags": [
+        "halal"
+      ],
+      "prep_time_minutes": 25,
+      "recipe": [
+        {
+          "ingredient_id": "chicken",
+          "qty": 0.5
+        },
+        {
+          "ingredient_id": "cooking_oil",
+          "qty": 0.1
+        },
+        {
+          "ingredient_id": "yogurt",
+          "qty": 0.1
+        }
+      ]
+    },
+    {
+      "id": "chicken_karahi_full",
+      "name": "Chicken Karahi (Full)",
+      "price": 2600,
+      "category": "main",
+      "available": true,
+      "allergens": [
+        "milk"
+      ],
+      "modifiers": [
+        {
+          "name": "spice_level",
+          "options": [
+            "mild",
+            "medium",
+            "spicy",
+            "extra_spicy"
+          ],
+          "required": false,
+          "default": "medium"
+        }
+      ],
+      "type": "item",
+      "aliases": [
+        "chicken karahi full",
+        "karahi full",
+        "karhai full",
+        "poori karahi",
+        "چکن کڑاہی پوری"
+      ],
+      "tags": [
+        "halal"
+      ],
+      "prep_time_minutes": 35,
+      "recipe": [
+        {
+          "ingredient_id": "chicken",
+          "qty": 1.0
+        },
+        {
+          "ingredient_id": "cooking_oil",
+          "qty": 0.2
+        },
+        {
+          "ingredient_id": "yogurt",
+          "qty": 0.2
+        }
+      ]
+    },
+    {
+      "id": "chicken_biryani",
+      "name": "Chicken Biryani",
+      "price": 450,
+      "category": "main",
+      "available": true,
+      "allergens": [],
+      "modifiers": [
+        {
+          "name": "spice_level",
+          "options": [
+            "mild",
+            "medium",
+            "spicy",
+            "extra_spicy"
+          ],
+          "required": false,
+          "default": "medium"
+        },
+        {
+          "name": "raita",
+          "options": [
+            "with_raita",
+            "without_raita"
+          ],
+          "required": false,
+          "default": "with_raita"
+        }
+      ],
+      "type": "item",
+      "aliases": [
+        "chicken biryani",
+        "biryani",
+        "بریانی",
+        "چکن بریانی"
+      ],
+      "tags": [
+        "halal"
+      ],
+      "prep_time_minutes": 15,
+      "recipe": [
+        {
+          "ingredient_id": "chicken",
+          "qty": 0.25
+        },
+        {
+          "ingredient_id": "rice",
+          "qty": 0.3
+        },
+        {
+          "ingredient_id": "cooking_oil",
+          "qty": 0.05
+        }
+      ]
+    },
+    {
+      "id": "beef_biryani",
+      "name": "Beef Biryani",
+      "price": 550,
+      "category": "main",
+      "available": true,
+      "allergens": [],
+      "modifiers": [
+        {
+          "name": "spice_level",
+          "options": [
+            "mild",
+            "medium",
+            "spicy",
+            "extra_spicy"
+          ],
+          "required": false,
+          "default": "medium"
+        }
+      ],
+      "type": "item",
+      "aliases": [
+        "beef biryani",
+        "بریانی",
+        "بیف بریانی"
+      ],
+      "tags": [
+        "halal"
+      ],
+      "prep_time_minutes": 15,
+      "recipe": [
+        {
+          "ingredient_id": "beef",
+          "qty": 0.25
+        },
+        {
+          "ingredient_id": "rice",
+          "qty": 0.3
+        },
+        {
+          "ingredient_id": "cooking_oil",
+          "qty": 0.05
+        }
+      ]
+    },
+    {
+      "id": "chicken_tikka",
+      "name": "Chicken Tikka",
+      "price": 550,
+      "category": "bbq",
+      "available": true,
+      "allergens": [
+        "milk"
+      ],
+      "modifiers": [
+        {
+          "name": "spice_level",
+          "options": [
+            "mild",
+            "medium",
+            "spicy",
+            "extra_spicy"
+          ],
+          "required": false,
+          "default": "medium"
+        }
+      ],
+      "type": "item",
+      "aliases": [
+        "chicken tikka",
+        "tikka",
+        "چکن تکہ",
+        "تکہ"
+      ],
+      "tags": [
+        "halal"
+      ],
+      "prep_time_minutes": 20,
+      "recipe": [
+        {
+          "ingredient_id": "chicken",
+          "qty": 0.3
+        },
+        {
+          "ingredient_id": "yogurt",
+          "qty": 0.05
+        }
+      ]
+    },
+    {
+      "id": "seekh_kebab",
+      "name": "Seekh Kebab (4 pc)",
+      "price": 700,
+      "category": "bbq",
+      "available": false,
+      "allergens": [],
+      "modifiers": [
+        {
+          "name": "spice_level",
+          "options": [
+            "mild",
+            "medium",
+            "spicy",
+            "extra_spicy"
+          ],
+          "required": false,
+          "default": "medium"
+        }
+      ],
+      "type": "item",
+      "aliases": [
+        "seekh kebab",
+        "kebab",
+        "kabab",
+        "سیخ کباب",
+        "کباب"
+      ],
+      "tags": [
+        "halal"
+      ],
+      "prep_time_minutes": 20,
+      "recipe": [
+        {
+          "ingredient_id": "beef",
+          "qty": 0.3
+        }
+      ]
+    },
+    {
+      "id": "daal_fry",
+      "name": "Daal Fry",
+      "price": 400,
+      "category": "main",
+      "available": true,
+      "allergens": [
+        "milk"
+      ],
+      "modifiers": [
+        {
+          "name": "spice_level",
+          "options": [
+            "mild",
+            "medium",
+            "spicy",
+            "extra_spicy"
+          ],
+          "required": false,
+          "default": "medium"
+        }
+      ],
+      "type": "item",
+      "aliases": [
+        "daal fry",
+        "dal fry",
+        "daal",
+        "دال فرائی",
+        "دال"
+      ],
+      "tags": [
+        "halal",
+        "veg",
+        "vegetarian"
+      ],
+      "prep_time_minutes": 15,
+      "recipe": [
+        {
+          "ingredient_id": "lentils",
+          "qty": 0.2
+        },
+        {
+          "ingredient_id": "cooking_oil",
+          "qty": 0.05
+        }
+      ]
+    },
+    {
+      "id": "naan",
+      "name": "Naan",
+      "price": 50,
+      "category": "bread",
+      "available": true,
+      "allergens": [
+        "gluten"
+      ],
+      "modifiers": [],
+      "type": "item",
+      "aliases": [
+        "naan",
+        "nan",
+        "نان"
+      ],
+      "tags": [
+        "halal",
+        "veg",
+        "vegetarian"
+      ],
+      "prep_time_minutes": 5,
+      "recipe": [
+        {
+          "ingredient_id": "flour",
+          "qty": 0.1
+        }
+      ]
+    },
+    {
+      "id": "raita",
+      "name": "Raita",
+      "price": 120,
+      "category": "side",
+      "available": true,
+      "allergens": [
+        "milk"
+      ],
+      "modifiers": [],
+      "type": "item",
+      "aliases": [
+        "raita",
+        "رائتہ"
+      ],
+      "tags": [
+        "halal",
+        "veg",
+        "vegetarian"
+      ],
+      "prep_time_minutes": 2,
+      "recipe": [
+        {
+          "ingredient_id": "yogurt",
+          "qty": 0.15
+        }
+      ]
+    },
+    {
+      "id": "fresh_salad",
+      "name": "Fresh Salad",
+      "price": 200,
+      "category": "side",
+      "available": true,
+      "allergens": [],
+      "modifiers": [],
+      "type": "item",
+      "aliases": [
+        "fresh salad",
+        "salad",
+        "سلاد"
+      ],
+      "tags": [
+        "halal",
+        "veg",
+        "vegetarian",
+        "vegan"
+      ],
+      "prep_time_minutes": 5,
+      "recipe": []
+    },
+    {
+      "id": "coke_345ml",
+      "name": "Coke 345ml",
+      "price": 120,
+      "category": "drink",
+      "available": true,
+      "allergens": [],
+      "modifiers": [],
+      "type": "item",
+      "aliases": [
+        "coke",
+        "coca cola",
+        "کوک"
+      ],
+      "tags": [
+        "halal",
+        "veg"
+      ],
+      "prep_time_minutes": 1,
+      "recipe": [
+        {
+          "ingredient_id": "coke_cans",
+          "qty": 1
+        }
+      ]
+    },
+    {
+      "id": "kheer",
+      "name": "Kheer",
+      "price": 300,
+      "category": "dessert",
+      "available": true,
+      "allergens": [
+        "milk",
+        "tree_nuts"
+      ],
+      "modifiers": [],
+      "type": "item",
+      "aliases": [
+        "kheer",
+        "کھیر"
+      ],
+      "tags": [
+        "halal",
+        "veg",
+        "vegetarian"
+      ],
+      "prep_time_minutes": 5,
+      "recipe": [
+        {
+          "ingredient_id": "rice",
+          "qty": 0.1
+        }
+      ]
+    },
+    {
+      "id": "pepsi_345ml",
+      "name": "Pepsi 345ml",
+      "price": 120,
+      "category": "drink",
+      "available": true,
+      "allergens": [],
+      "modifiers": [],
+      "type": "item",
+      "aliases": [
+        "pepsi",
+        "پیپسی"
+      ],
+      "tags": [
+        "halal",
+        "veg"
+      ],
+      "prep_time_minutes": 1,
+      "recipe": [
+        {
+          "ingredient_id": "pepsi_cans",
+          "qty": 1
+        }
+      ]
+    },
+    {
+      "id": "sevenup_345ml",
+      "name": "7up 345ml",
+      "price": 120,
+      "category": "drink",
+      "available": true,
+      "allergens": [],
+      "modifiers": [],
+      "type": "item",
+      "aliases": [
+        "7up",
+        "seven up",
+        "سیون اپ"
+      ],
+      "tags": [
+        "halal",
+        "veg"
+      ],
+      "prep_time_minutes": 1,
+      "recipe": [
+        {
+          "ingredient_id": "sevenup_cans",
+          "qty": 1
+        }
+      ]
+    },
+    {
+      "id": "deal_2",
+      "name": "Deal 2",
+      "price": 999,
+      "category": "deals",
+      "available": true,
+      "allergens": [],
+      "modifiers": [
+        {
+          "name": "spice_level",
+          "options": [
+            "mild",
+            "medium",
+            "spicy"
+          ],
+          "required": false,
+          "default": "medium"
+        }
+      ],
+      "type": "deal",
+      "aliases": [
+        "deal 2",
+        "deal do",
+        "ڈیل 2",
+        "combo 2"
+      ],
+      "tags": [
+        "halal"
+      ],
+      "prep_time_minutes": 20,
+      "slots": [
+        {
+          "slot_id": "main",
+          "label": "Main",
+          "required": true,
+          "choices": [
+            {
+              "item_id": "chicken_biryani",
+              "price_delta": 0
+            },
+            {
+              "item_id": "beef_biryani",
+              "price_delta": 100
+            }
+          ]
+        },
+        {
+          "slot_id": "drink",
+          "label": "Drink",
+          "required": true,
+          "choices": [
+            {
+              "item_id": "pepsi_345ml",
+              "price_delta": 0
+            },
+            {
+              "item_id": "sevenup_345ml",
+              "price_delta": 0
+            },
+            {
+              "item_id": "coke_345ml",
+              "price_delta": 0
+            }
+          ]
+        },
+        {
+          "slot_id": "side",
+          "label": "Side",
+          "required": false,
+          "choices": [
+            {
+              "item_id": "raita",
+              "price_delta": 0
+            },
+            {
+              "item_id": "fresh_salad",
+              "price_delta": 50
+            }
+          ]
+        }
+      ],
+      "recipe": []
+    }
+  ],
+  "rules": {
+    "cancel_change_allowed_statuses": [
+      "placed",
+      "accepted"
+    ],
+    "order_statuses": [
+      "placed",
+      "accepted",
+      "preparing",
+      "ready",
+      "completed",
+      "cancelled"
+    ],
+    "max_qty_per_item": 20,
+    "max_cart_subtotal_pkr": 50000,
+    "phone_pattern_pk": "^03\\d{2}-?\\d{7}$",
+    "phone_readback": "digit groups, masked in admin/logs",
+    "fallback_ladder": [
+      "clarify_once",
+      "offer_2_to_3_options",
+      "staff_handoff"
+    ],
+    "max_failed_clarifications": 2,
+    "always_read_back": [
+      "quantity",
+      "allergy",
+      "cancel",
+      "phone",
+      "total",
+      "date_time"
+    ],
+    "eta_formula": "max(prep_time_minutes of items) + 5 * pending_orders_before_this (range, code-computed, no ML)",
+    "order_types": [
+      "dine_in",
+      "takeaway",
+      "pickup"
+    ],
+    "pickup_statuses": [
+      "scheduled",
+      "due_soon",
+      "preparing",
+      "ready_for_pickup",
+      "picked_up",
+      "cancelled",
+      "no_show"
+    ],
+    "advance_pickup": "check operating_hours + availability, exact read-back, pickup_code issued, cancel/change only before preparing",
+    "inventory": "deduct recipe ingredients on confirmed order; restore on cancel before preparing; low stock alert below threshold; finished/expired ingredient auto-blocks dishes; purchase order drafted by agent, admin approves",
+    "group_ordering": "cart lines carry person_label",
+    "analytics": "plain-language question maps to predefined safe SQL only"
+  },
+  "operating_hours": {
+    "open": "11:00",
+    "close": "23:00",
+    "timezone": "Asia/Karachi"
+  },
+  "ingredients": [
+    {
+      "ingredient_id": "chicken",
+      "name": "Chicken",
+      "unit": "kg",
+      "stock": 25,
+      "low_threshold": 5,
+      "expiry_date": "2026-12-14",
+      "supplier": "Local Poultry Supplier"
+    },
+    {
+      "ingredient_id": "rice",
+      "name": "Rice",
+      "unit": "kg",
+      "stock": 40,
+      "low_threshold": 10,
+      "expiry_date": "2027-03-01",
+      "supplier": "Grain Supplier"
+    },
+    {
+      "ingredient_id": "flour",
+      "name": "Flour (Atta)",
+      "unit": "kg",
+      "stock": 30,
+      "low_threshold": 8,
+      "expiry_date": "2027-02-01",
+      "supplier": "Grain Supplier"
+    },
+    {
+      "ingredient_id": "cooking_oil",
+      "name": "Cooking Oil",
+      "unit": "litres",
+      "stock": 18,
+      "low_threshold": 5,
+      "expiry_date": "2027-01-15",
+      "supplier": "General Supplier"
+    },
+    {
+      "ingredient_id": "yogurt",
+      "name": "Yogurt",
+      "unit": "kg",
+      "stock": 6,
+      "low_threshold": 2,
+      "expiry_date": "2026-12-12",
+      "supplier": "Dairy Supplier"
+    },
+    {
+      "ingredient_id": "pepsi_cans",
+      "name": "Pepsi 345ml",
+      "unit": "pcs",
+      "stock": 48,
+      "low_threshold": 12,
+      "expiry_date": "2027-06-01",
+      "supplier": "Beverage Supplier"
+    },
+    {
+      "ingredient_id": "sevenup_cans",
+      "name": "7up 345ml",
+      "unit": "pcs",
+      "stock": 36,
+      "low_threshold": 12,
+      "expiry_date": "2027-06-01",
+      "supplier": "Beverage Supplier"
+    },
+    {
+      "ingredient_id": "coke_cans",
+      "name": "Coke 345ml",
+      "unit": "pcs",
+      "stock": 40,
+      "low_threshold": 12,
+      "expiry_date": "2027-06-01",
+      "supplier": "Beverage Supplier"
+    },
+    {
+      "ingredient_id": "beef",
+      "name": "Beef",
+      "unit": "kg",
+      "stock": 12,
+      "low_threshold": 3,
+      "expiry_date": "2026-12-13",
+      "supplier": "Local Meat Supplier"
+    },
+    {
+      "ingredient_id": "lentils",
+      "name": "Lentils (Daal)",
+      "unit": "kg",
+      "stock": 10,
+      "low_threshold": 3,
+      "expiry_date": "2027-04-01",
+      "supplier": "Grain Supplier"
+    }
+  ]
+}

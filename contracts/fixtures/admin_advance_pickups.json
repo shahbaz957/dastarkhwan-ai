@@ -1,0 +1,34 @@
+{
+  "advance_pickups": [
+    {
+      "order_id": "ord_2001",
+      "order_type": "pickup",
+      "status": "scheduled",
+      "scheduled_for": "2026-12-11T19:00:00+05:00",
+      "start_preparing_at": "2026-12-11T18:35:00+05:00",
+      "pickup_code": "4821",
+      "customer_name": "Demo Guest",
+      "phone_masked": "0300-***0000",
+      "items": [
+        {
+          "item_id": "deal_2",
+          "name": "Deal 2",
+          "qty": 1,
+          "modifiers": {
+            "spice_level": "mild"
+          },
+          "selections": {
+            "main": "chicken_biryani",
+            "drink": "pepsi_345ml"
+          },
+          "person_label": null,
+          "unit_price": 999,
+          "line_total": 999
+        }
+      ],
+      "total": 1049,
+      "can_cancel": true,
+      "can_change": true
+    }
+  ]
+}

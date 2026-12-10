@@ -1,0 +1,20 @@
+{
+  "date": "2026-12-10",
+  "total_orders": 42,
+  "revenue": 68500,
+  "top_dish": "chicken_biryani",
+  "cancelled_orders": 3,
+  "advance_pickups_completed": 8,
+  "advance_pickups_pending": 2,
+  "wastage": [
+    {
+      "ingredient_id": "yogurt",
+      "qty": 0.5,
+      "unit": "kg"
+    }
+  ],
+  "low_stock": [
+    "yogurt"
+  ],
+  "feedback_average": 4.6
+}

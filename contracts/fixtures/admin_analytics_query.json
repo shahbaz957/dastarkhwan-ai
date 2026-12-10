@@ -1,0 +1,14 @@
+{
+  "question": "Which dish sold most this week?",
+  "answer": "Chicken Biryani sold most: 128 orders this week.",
+  "data": [
+    {
+      "item_id": "chicken_biryani",
+      "orders": 128
+    },
+    {
+      "item_id": "chicken_karahi_half",
+      "orders": 74
+    }
+  ]
+}

@@ -1,0 +1,94 @@
+{
+  "ingredients": [
+    {
+      "ingredient_id": "chicken",
+      "name": "Chicken",
+      "unit": "kg",
+      "stock": 25,
+      "low_threshold": 5,
+      "expiry_date": "2026-12-14",
+      "supplier": "Local Poultry Supplier"
+    },
+    {
+      "ingredient_id": "rice",
+      "name": "Rice",
+      "unit": "kg",
+      "stock": 40,
+      "low_threshold": 10,
+      "expiry_date": "2027-03-01",
+      "supplier": "Grain Supplier"
+    },
+    {
+      "ingredient_id": "flour",
+      "name": "Flour (Atta)",
+      "unit": "kg",
+      "stock": 30,
+      "low_threshold": 8,
+      "expiry_date": "2027-02-01",
+      "supplier": "Grain Supplier"
+    },
+    {
+      "ingredient_id": "cooking_oil",
+      "name": "Cooking Oil",
+      "unit": "litres",
+      "stock": 18,
+      "low_threshold": 5,
+      "expiry_date": "2027-01-15",
+      "supplier": "General Supplier"
+    },
+    {
+      "ingredient_id": "yogurt",
+      "name": "Yogurt",
+      "unit": "kg",
+      "stock": 6,
+      "low_threshold": 2,
+      "expiry_date": "2026-12-12",
+      "supplier": "Dairy Supplier"
+    },
+    {
+      "ingredient_id": "pepsi_cans",
+      "name": "Pepsi 345ml",
+      "unit": "pcs",
+      "stock": 48,
+      "low_threshold": 12,
+      "expiry_date": "2027-06-01",
+      "supplier": "Beverage Supplier"
+    },
+    {
+      "ingredient_id": "sevenup_cans",
+      "name": "7up 345ml",
+      "unit": "pcs",
+      "stock": 36,
+      "low_threshold": 12,
+      "expiry_date": "2027-06-01",
+      "supplier": "Beverage Supplier"
+    },
+    {
+      "ingredient_id": "coke_cans",
+      "name": "Coke 345ml",
+      "unit": "pcs",
+      "stock": 40,
+      "low_threshold": 12,
+      "expiry_date": "2027-06-01",
+      "supplier": "Beverage Supplier"
+    },
+    {
+      "ingredient_id": "beef",
+      "name": "Beef",
+      "unit": "kg",
+      "stock": 12,
+      "low_threshold": 3,
+      "expiry_date": "2026-12-13",
+      "supplier": "Local Meat Supplier"
+    },
+    {
+      "ingredient_id": "lentils",
+      "name": "Lentils (Daal)",
+      "unit": "kg",
+      "stock": 10,
+      "low_threshold": 3,
+      "expiry_date": "2027-04-01",
+      "supplier": "Grain Supplier"
+    }
+  ]
+}

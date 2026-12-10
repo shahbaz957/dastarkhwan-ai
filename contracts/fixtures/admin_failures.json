@@ -1,0 +1,11 @@
+{
+  "failures_by_category": {
+    "wrong_item": 1,
+    "wrong_qty": 0,
+    "repeated_clarification": 2,
+    "api_failure": 0,
+    "disconnect": 1,
+    "unresolved": 1
+  },
+  "feedback_average": 4.6
+}

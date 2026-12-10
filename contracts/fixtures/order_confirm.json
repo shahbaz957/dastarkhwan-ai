@@ -1,0 +1,12 @@
+{
+  "order_id": "ord_1001",
+  "status": "placed",
+  "eta_minutes": 25,
+  "can_cancel": true,
+  "can_change": true,
+  "scheduled_for": null,
+  "evaluation": {
+    "passed": true,
+    "mismatches": []
+  }
+}

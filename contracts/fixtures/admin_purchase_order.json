@@ -1,0 +1,16 @@
+{
+  "purchase_order_id": "po_501",
+  "status": "draft",
+  "created_by": "agent",
+  "items": [
+    {
+      "ingredient_id": "yogurt",
+      "name": "Yogurt",
+      "qty": 10,
+      "unit": "kg",
+      "supplier": "Dairy Supplier",
+      "reason": "below safe stock for daily usage"
+    }
+  ],
+  "requires_admin_approval": true
+}

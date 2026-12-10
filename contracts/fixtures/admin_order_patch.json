@@ -1,0 +1,35 @@
+{
+  "order_id": "ord_1001",
+  "status": "accepted",
+  "eta_minutes": 25,
+  "can_cancel": true,
+  "can_change": true,
+  "scheduled_for": null,
+  "items": [
+    {
+      "item_id": "chicken_karahi_half",
+      "name": "Chicken Karahi (Half)",
+      "qty": 1,
+      "modifiers": {
+        "spice_level": "medium"
+      },
+      "selections": {},
+      "person_label": null,
+      "unit_price": 1400,
+      "line_total": 1400
+    },
+    {
+      "item_id": "naan",
+      "name": "Naan",
+      "qty": 2,
+      "modifiers": {},
+      "selections": {},
+      "person_label": null,
+      "unit_price": 50,
+      "line_total": 100
+    }
+  ],
+  "subtotal": 1500,
+  "tax": 75,
+  "total": 1575
+}

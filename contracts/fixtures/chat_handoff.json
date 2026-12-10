@@ -1,0 +1,46 @@
+{
+  "session_id": "demo-session-1",
+  "reply_text": "I am connecting you to our staff so they can help with this directly. Your cart and this conversation go with you — no need to repeat anything.",
+  "cart": {
+    "items": [
+      {
+        "item_id": "chicken_karahi_half",
+        "name": "Chicken Karahi (Half)",
+        "qty": 1,
+        "modifiers": {
+          "spice_level": "medium"
+        },
+        "selections": {},
+        "person_label": null,
+        "unit_price": 1400,
+        "line_total": 1400
+      },
+      {
+        "item_id": "naan",
+        "name": "Naan",
+        "qty": 2,
+        "modifiers": {},
+        "selections": {},
+        "person_label": null,
+        "unit_price": 50,
+        "line_total": 100
+      }
+    ],
+    "subtotal": 1500,
+    "tax": 75,
+    "total": 1575
+  },
+  "needs_confirmation": false,
+  "order_id": null,
+  "order_status": null,
+  "handoff": true,
+  "handoff_reason": "customer_request",
+  "clarification_count": 0,
+  "eta_minutes": 25,
+  "scheduled_for": null,
+  "recovered_session": false,
+  "evaluation": {
+    "passed": true,
+    "mismatches": []
+  }
+}

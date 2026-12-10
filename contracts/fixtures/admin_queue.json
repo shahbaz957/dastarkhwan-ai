@@ -1,0 +1,90 @@
+{
+  "orders": [
+    {
+      "order_id": "ord_1001",
+      "status": "placed",
+      "items": [
+        {
+          "item_id": "chicken_karahi_half",
+          "name": "Chicken Karahi (Half)",
+          "qty": 1,
+          "modifiers": {
+            "spice_level": "medium"
+          },
+          "selections": {},
+          "person_label": null,
+          "unit_price": 1400,
+          "line_total": 1400
+        },
+        {
+          "item_id": "naan",
+          "name": "Naan",
+          "qty": 2,
+          "modifiers": {},
+          "selections": {},
+          "person_label": null,
+          "unit_price": 50,
+          "line_total": 100
+        }
+      ],
+      "subtotal": 1500,
+      "tax": 75,
+      "total": 1575,
+      "created_at": "2026-12-10T18:30:00+05:00",
+      "channel": "voice",
+      "scheduled_for": null,
+      "eta_minutes": 25,
+      "can_cancel": true,
+      "can_change": true,
+      "customer_name": "Demo Guest",
+      "phone_masked": "0300-***0000",
+      "handoff": false,
+      "evaluation": {
+        "passed": true,
+        "mismatches": []
+      },
+      "order_type": "takeaway",
+      "pickup_code": null
+    },
+    {
+      "order_id": "ord_1002",
+      "status": "preparing",
+      "items": [
+        {
+          "item_id": "deal_2",
+          "name": "Deal 2",
+          "qty": 1,
+          "modifiers": {
+            "spice_level": "mild"
+          },
+          "selections": {
+            "main": "chicken_biryani",
+            "drink": "pepsi_345ml"
+          },
+          "person_label": null,
+          "unit_price": 999,
+          "line_total": 999
+        }
+      ],
+      "subtotal": 999,
+      "tax": 50,
+      "total": 1049,
+      "created_at": "2026-12-10T18:35:00+05:00",
+      "channel": "web",
+      "scheduled_for": null,
+      "eta_minutes": 15,
+      "can_cancel": false,
+      "can_change": false,
+      "customer_name": "Demo Guest 2",
+      "phone_masked": "0321-***1111",
+      "handoff": false,
+      "evaluation": {
+        "passed": true,
+        "mismatches": []
+      },
+      "kitchen_summary": "Deal 2: Chicken Biryani + Pepsi 345ml, mild",
+      "order_type": "takeaway",
+      "pickup_code": null
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "id": "seekh_kebab",
+  "name": "Seekh Kebab (4 pc)",
+  "price": 700,
+  "category": "bbq",
+  "available": true,
+  "allergens": [],
+  "modifiers": [
+    {
+      "name": "spice_level",
+      "options": [
+        "mild",
+        "medium",
+        "spicy",
+        "extra_spicy"
+      ],
+      "required": false,
+      "default": "medium"
+    }
+  ],
+  "type": "item",
+  "aliases": [
+    "seekh kebab",
+    "kebab",
+    "kabab",
+    "سیخ کباب",
+    "کباب"
+  ],
+  "tags": [
+    "halal"
+  ],
+  "prep_time_minutes": 20
+}

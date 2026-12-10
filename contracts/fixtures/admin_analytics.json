@@ -1,0 +1,31 @@
+{
+  "top_dishes": [
+    {
+      "item_id": "chicken_biryani",
+      "orders": 42
+    },
+    {
+      "item_id": "chicken_karahi_half",
+      "orders": 31
+    }
+  ],
+  "peak_hours": [
+    {
+      "hour": 20,
+      "orders": 58
+    },
+    {
+      "hour": 21,
+      "orders": 47
+    }
+  ],
+  "cancellations": 3,
+  "deal_performance": [
+    {
+      "item_id": "deal_2",
+      "orders": 18
+    }
+  ],
+  "average_order_value": 1325,
+  "note": "Predefined aggregates only. Natural-language SQL = future work, do not build."
+}

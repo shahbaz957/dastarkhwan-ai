@@ -1,0 +1,39 @@
+{
+  "session_id": "demo-session-1",
+  "reply_text": "Deal 2: Chicken Biryani with Pepsi instead of 7up, kam mirch (mild). Total is Rs 1,049 including tax. Shall I confirm?",
+  "cart": {
+    "items": [
+      {
+        "item_id": "deal_2",
+        "name": "Deal 2",
+        "qty": 1,
+        "modifiers": {
+          "spice_level": "mild"
+        },
+        "selections": {
+          "main": "chicken_biryani",
+          "drink": "pepsi_345ml"
+        },
+        "person_label": null,
+        "unit_price": 999,
+        "line_total": 999
+      }
+    ],
+    "subtotal": 999,
+    "tax": 50,
+    "total": 1049
+  },
+  "needs_confirmation": true,
+  "order_id": null,
+  "order_status": null,
+  "handoff": false,
+  "handoff_reason": null,
+  "clarification_count": 0,
+  "eta_minutes": 25,
+  "scheduled_for": null,
+  "recovered_session": false,
+  "evaluation": {
+    "passed": true,
+    "mismatches": []
+  }
+}
