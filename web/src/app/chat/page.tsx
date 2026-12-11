@@ -3,12 +3,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useCustomer } from "@/context/CustomerContext";
+import { VoiceButtonSlot } from "@/components/VoiceButtonSlot";
 
 export default function ChatPage() {
   const {
+    sessionId,
     messages,
     chatLoading,
     chatError,
+    lastReplyText,
     sendChatMessage,
     handoffActive,
     handoffReason,
@@ -18,12 +21,23 @@ export default function ChatPage() {
   } = useCustomer();
 
   const [input, setInput] = useState("");
-  const [bargeInMode, setBargeInMode] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, chatLoading]);
+
+  // Brief speaking state indicator after a voice-triggered reply (replaced by Talal's real TTS state on integration)
+  useEffect(() => {
+    if (!lastReplyText) return;
+    const lastUser = [...messages].reverse().find((m) => m.role === "user");
+    if (lastUser?.channel !== "voice") return;
+
+    setSpeaking(true);
+    const timer = setTimeout(() => setSpeaking(false), 2500);
+    return () => clearTimeout(timer);
+  }, [lastReplyText, messages]);
 
   // Tappable clarification / substitution chips based on latest assistant message
   const quickReplies = useMemo(() => {
@@ -68,29 +82,47 @@ export default function ChatPage() {
     const text = input.trim();
     if (!text || chatLoading) return;
     setInput("");
-    await sendChatMessage(text, "text", { interrupted: bargeInMode });
-    setBargeInMode(false);
+    await sendChatMessage(text, "text");
   };
+
+  const assistantStateLabel = chatLoading
+    ? "Thinking..."
+    : speaking
+    ? "Speaking..."
+    : "Ready";
+
+  const assistantStateClass = chatLoading
+    ? "bg-amber-100 text-amber-900"
+    : speaking
+    ? "bg-indigo-100 text-indigo-900 animate-pulse"
+    : "bg-zinc-100 text-zinc-600";
 
   return (
     <div className="mx-auto grid max-w-5xl grid-cols-1 gap-5 lg:grid-cols-3">
       {/* Main Chat Column */}
-      <div className="flex h-[78vh] flex-col rounded-2xl border border-zinc-200 bg-white shadow-xs lg:col-span-2">
+      <div className="flex h-[74vh] flex-col rounded-2xl border border-zinc-200 bg-white shadow-xs sm:h-[78vh] lg:col-span-2">
         {/* Top Bar */}
-        <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 px-4 py-3.5 sm:px-5">
           <div>
             <h1 className="text-base font-bold text-zinc-900">
               Order Assistant (Urdu / English)
             </h1>
             <p className="text-xs text-zinc-500">
-              Type or speak naturally &mdash; e.g. &ldquo;do chicken biryani, ek spicy&rdquo;
+              Type or tap Voice &mdash; e.g. &ldquo;do chicken biryani, ek spicy&rdquo;
             </p>
           </div>
-          {etaMinutes && (
-            <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">
-              ETA ~{etaMinutes} min
+          <div className="flex items-center gap-2">
+            <span
+              className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${assistantStateClass}`}
+            >
+              {assistantStateLabel}
             </span>
-          )}
+            {etaMinutes && (
+              <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">
+                ETA ~{etaMinutes} min
+              </span>
+            )}
+          </div>
         </div>
 
         {/* Staff Handoff Banner (chat stays usable) */}
@@ -103,10 +135,11 @@ export default function ChatPage() {
         )}
 
         {/* Messages */}
-        <div className="flex-1 space-y-3 overflow-y-auto p-5">
+        <div className="flex-1 space-y-3 overflow-y-auto p-4 sm:p-5">
           {messages.length === 0 && (
             <div className="rounded-2xl border border-dashed border-zinc-300 bg-zinc-50 p-6 text-center text-xs text-zinc-600">
-              Start ordering in Urdu, Roman Urdu, or English — or tap a suggestion below.
+              Start ordering in Urdu, Roman Urdu, or English &mdash; tap Voice or a
+              suggestion below.
             </div>
           )}
 
@@ -133,7 +166,7 @@ export default function ChatPage() {
                 }`}
               >
                 <div
-                  className={`max-w-[82%] rounded-2xl px-4 py-2.5 text-sm ${
+                  className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm ${
                     isUser
                       ? "bg-amber-600 text-white"
                       : "border border-zinc-200 bg-zinc-50 text-zinc-900"
@@ -183,30 +216,26 @@ export default function ChatPage() {
           </div>
         )}
 
-        {/* Composer */}
+        {/* Composer + Voice Slot */}
         <form
           onSubmit={handleSend}
-          className="flex flex-wrap items-center gap-2 border-t border-zinc-200 p-3.5"
+          className="flex flex-wrap items-center gap-2 border-t border-zinc-200 p-3 sm:flex-nowrap sm:p-3.5"
         >
-          <button
-            type="button"
-            onClick={() => setBargeInMode((b) => !b)}
-            className={`rounded-xl border px-3 py-2 text-xs font-semibold ${
-              bargeInMode
-                ? "border-red-500 bg-red-50 text-red-700"
-                : "border-zinc-300 text-zinc-700 hover:bg-zinc-50"
-            }`}
-            title="Mark next message as an interruption / correction"
-          >
-            {bargeInMode ? "Barge-in ON" : "Barge-in"}
-          </button>
+          <VoiceButtonSlot
+            sessionId={sessionId}
+            lastReplyText={lastReplyText}
+            disabled={chatLoading}
+            onTranscript={(text, opts) =>
+              sendChatMessage(text, "voice", opts)
+            }
+          />
 
           <input
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Type your order in Urdu or English..."
-            className="min-w-[180px] flex-1 rounded-xl border border-zinc-300 px-3.5 py-2 text-sm text-zinc-900"
+            className="min-w-0 flex-1 rounded-xl border border-zinc-300 px-3.5 py-2 text-sm text-zinc-900"
           />
 
           <button
@@ -254,7 +283,10 @@ export default function ChatPage() {
                     )}
                   </div>
                   <span className="font-bold text-zinc-800">
-                    Rs {(item.line_total ?? item.unit_price * item.qty).toLocaleString()}
+                    Rs{" "}
+                    {(
+                      item.line_total ?? item.unit_price * item.qty
+                    ).toLocaleString()}
                   </span>
                 </li>
               ))}
