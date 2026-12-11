@@ -1,0 +1,574 @@
+from __future__ import annotations
+
+from contextlib import contextmanager
+from datetime import datetime, timezone
+import re
+from typing import Any, Callable, Iterator
+from uuid import uuid4
+
+from langgraph.checkpoint.postgres import PostgresSaver
+from langgraph.graph import END, START, StateGraph
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.agent.clarify import clarify_node
+from app.agent.confirm import confirm_node
+from app.agent.handoff import handoff_node
+from app.agent.order_node import order_node
+from app.agent.router import router_node
+from app.agent.state import DastarkhwanAgentState
+from app.agent.substitution import substitute_item
+from app.agent.verifier import verifier_node
+from app.db import DATABASE_URL, SessionLocal
+from app.models import MenuItemModel, OrderItemModel, OrderModel
+from app.tools.cart import add_to_cart, update_cart
+from app.tools.eta import estimate_eta
+from app.tools.totals import calculate_total
+
+
+# Tracks sessions already seen by this server process. PostgreSQL checkpoints
+# survive restarts; this set lets the first request after a restart trigger recovery.
+_active_sessions: set[str] = set()
+
+
+@contextmanager
+def postgres_checkpointer() -> Iterator[PostgresSaver]:
+    """Open and initialize the PostgreSQL checkpoint store for the graph lifetime."""
+    with PostgresSaver.from_conn_string(DATABASE_URL) as checkpointer:
+        checkpointer.setup()
+        yield checkpointer
+
+
+def graph_config(session_id: str) -> dict[str, dict[str, str]]:
+    """Use the conversation session ID as LangGraph's persistent thread key."""
+    if not session_id:
+        raise ValueError("session_id is required for checkpointed agent conversations")
+    return {"configurable": {"thread_id": session_id}}
+
+
+def invoke_graph(
+    graph: Any,
+    state: DastarkhwanAgentState,
+    *,
+    resume: Any = None,
+) -> dict:
+    """Invoke or resume a conversation using its session_id as the checkpoint key."""
+    from langgraph.types import Command
+
+    session_id = state.get("session_id", "")
+    config = graph_config(session_id)
+    if resume is not None:
+        result = graph.invoke(Command(resume=resume), config=config)
+        _active_sessions.add(session_id)
+        return result
+
+    snapshot = graph.get_state(config)
+    prior_values = snapshot.values or {}
+    recoverable = bool(
+        prior_values.get("session_id") == session_id
+        and not prior_values.get("order_id")
+    )
+    reconnect_event = recoverable and session_id not in _active_sessions
+    input_state = {**state, "reconnect_event": reconnect_event}
+    result = graph.invoke(input_state, config=config)
+    _active_sessions.add(session_id)
+    return result
+
+
+def _using_db(
+    db_session_factory: sessionmaker,
+    node: Callable[[DastarkhwanAgentState, Session], dict],
+) -> Callable[[DastarkhwanAgentState], dict]:
+    def run(state: DastarkhwanAgentState) -> dict:
+        db = db_session_factory()
+        try:
+            return node(state, db)
+        finally:
+            db.close()
+
+    return run
+
+
+def _capture_user_turn(state: DastarkhwanAgentState) -> dict:
+    transcript = list(state.get("transcript", []))
+    user_message = state.get("reply_text", "")
+    if user_message:
+        transcript.append({"role": "user", "content": user_message})
+    update = {"transcript": transcript}
+    if state.get("order_id"):
+        update.update(
+            {
+                "cart": {"items": [], "subtotal": 0, "tax": 0, "total": 0},
+                "needs_confirmation": False,
+                "order_id": None,
+                "order_status": None,
+                "eta_minutes": None,
+                "evaluation": {"passed": True, "mismatches": []},
+            }
+        )
+    return update
+
+
+def _route_after_capture(state: DastarkhwanAgentState) -> str:
+    return "recover" if state.get("reconnect_event") else "router"
+
+
+def _format_readback(cart: dict) -> str:
+    lines = []
+    for item in cart.get("items", []):
+        label = f"{item.get('qty', 1)} {item.get('name', item.get('item_id', 'item'))}"
+        spice = (item.get("modifiers") or {}).get("spice_level")
+        if spice:
+            label += f" ({spice})"
+        lines.append(label)
+    return ", ".join(lines) if lines else "Your cart is empty"
+
+
+def _recover_session_node(state: DastarkhwanAgentState) -> dict:
+    cart = state.get("cart") or {"items": [], "subtotal": 0, "tax": 0, "total": 0}
+    return {
+        "reconnect_event": False,
+        "recovered_session": True,
+        "recovery_verification_pending": True,
+        "needs_confirmation": False,
+        "reply_text": (
+            f"I recovered your cart: {_format_readback(cart)}. The total is "
+            f"Rs {cart.get('total', 0):,}. Please verify that this cart is correct "
+            "or tell me what to change. I won't submit it until you verify it."
+        ),
+    }
+
+
+def _verify_recovered_cart_node(state: DastarkhwanAgentState) -> dict:
+    message = state.get("reply_text", "").strip().lower()
+    correction_terms = (
+        "change", "remove", "hata", "nikaal", "replace", "instead", "actually",
+        "spicy", "mild", "medium", "add", "also", "aur", "bhi", "wait",
+    )
+    if any(term in message for term in correction_terms):
+        return {
+            "recovery_verification_pending": False,
+            "recovered_session": False,
+            "needs_confirmation": True,
+            "interrupted": True,
+        }
+
+    affirmative = {"yes", "yeah", "haan", "theek hai", "correct", "sahi hai", "bilkul", "verified"}
+    if message in affirmative or any(message.startswith(f"{word},") for word in affirmative):
+        cart = state.get("cart") or {"items": [], "subtotal": 0, "tax": 0, "total": 0}
+        return {
+            "recovery_verification_pending": False,
+            "recovered_session": False,
+            "needs_confirmation": True,
+            "reply_text": (
+                f"Thanks, I have the verified cart: {_format_readback(cart)}. "
+                f"Total is Rs {cart.get('total', 0):,}. Shall I confirm this order?"
+            ),
+        }
+
+    cart = state.get("cart") or {"items": [], "subtotal": 0, "tax": 0, "total": 0}
+    return {
+        "recovered_session": True,
+        "recovery_verification_pending": True,
+        "needs_confirmation": False,
+        "reply_text": (
+            f"Please verify the recovered cart: {_format_readback(cart)}. "
+            f"Total is Rs {cart.get('total', 0):,}. Say yes if it is correct, "
+            "or tell me what to change."
+        ),
+    }
+
+
+def _route_after_recovery_verification(state: DastarkhwanAgentState) -> str:
+    return "barge_in" if state.get("interrupted") else "finish"
+
+
+def _append_assistant_turn(state: DastarkhwanAgentState) -> dict:
+    transcript = list(state.get("transcript", []))
+    reply_text = state.get("reply_text", "")
+    if reply_text:
+        transcript.append({"role": "assistant", "content": reply_text})
+    return {"transcript": transcript}
+
+
+def _tools_node(state: DastarkhwanAgentState, db: Session) -> dict:
+    cart = state.get("cart") or {"items": [], "subtotal": 0, "tax": 0, "total": 0}
+    return {"cart": calculate_total(cart, db), "interrupted": False}
+
+
+def _verifier_node(state: DastarkhwanAgentState, db: Session) -> dict:
+    result = verifier_node(state, db)
+    evaluation = result.get("evaluation", {})
+    return {
+        **result,
+        "evaluation": {
+            "passed": evaluation.get("passed", False),
+            "mismatches": evaluation.get("mismatches", []),
+        },
+    }
+
+
+def _substitution_node(state: DastarkhwanAgentState, db: Session) -> dict:
+    sold_out_item_id = state.get("sold_out_item_id")
+    if not sold_out_item_id:
+        return {"substitution_options": []}
+
+    options = substitute_item(
+        sold_out_item_id,
+        db,
+        allergies=state.get("allergies", []),
+    )
+    if options:
+        options_text = "; ".join(
+            f"{option['name']} (Rs {option['price']:,})" for option in options
+        )
+        reply_text = (
+            f"Yeh item available nahi hai. Aap in mein se chun sakte hain: "
+            f"{options_text}. Kis option ko add karoon?"
+        )
+    else:
+        reply_text = "Yeh item available nahi hai aur abhi koi munasib alternative nahi mila."
+    return {"substitution_options": options, "reply_text": reply_text}
+
+
+def _barge_in_node(state: DastarkhwanAgentState, db: Session) -> dict:
+    """Apply a correction to the pending cart, then prepare a new readback."""
+    message = state.get("reply_text", "")
+    lowered = message.lower()
+    cart = state.get("cart") or {"items": [], "subtotal": 0, "tax": 0, "total": 0}
+    menu_rows = db.query(MenuItemModel).all()
+    menu_items = {
+        row.id: {
+            "id": row.id,
+            "name": row.name,
+            "price": row.price,
+            "category": row.category,
+            "type": row.type,
+            "modifiers": row.modifiers or [],
+            "slots": row.slots or [],
+            "allergens": row.allergens or [],
+            "aliases": row.aliases or [],
+            "prep_time_minutes": row.prep_time_minutes,
+        }
+        for row in menu_rows
+    }
+
+    mentioned = []
+    for row in menu_rows:
+        terms = [row.name, row.id, *(row.aliases or [])]
+        best_term = max(
+            (term for term in terms if term and term.lower() in lowered),
+            key=len,
+            default=None,
+        )
+        if best_term:
+            mentioned.append((len(best_term), row))
+    matched_item = max(mentioned, key=lambda match: match[0])[1] if mentioned else None
+
+    # A clearly additive utterance can use the ordinary order parser, preserving
+    # the confirmed cart contents and adding the requested line.
+    if matched_item and re.search(r"\b(add|also|aur|bhi|saath)\b", lowered):
+        return order_node(
+            {**state, "needs_confirmation": False, "interrupted": False},
+            db,
+        )
+
+    items = cart.get("items", [])
+    target_index = None
+    if matched_item:
+        target_index = next(
+            (i for i, line in enumerate(items) if line.get("item_id") == matched_item.id),
+            None,
+        )
+    if target_index is None:
+        mentioned_lines = []
+        for index, line in enumerate(items):
+            menu_row = next((row for row in menu_rows if row.id == line.get("item_id")), None)
+            terms = [line.get("name", ""), line.get("item_id", "")]
+            if menu_row:
+                terms.extend(menu_row.aliases or [])
+            if any(term and term.lower() in lowered for term in terms):
+                mentioned_lines.append(index)
+        if len(mentioned_lines) == 1:
+            target_index = mentioned_lines[0]
+        elif len(items) == 1:
+            target_index = 0
+
+    qty_match = re.search(r"\b(\d+)\b", lowered)
+    if qty_match:
+        new_qty = int(qty_match.group(1))
+    elif re.search(r"\b(ek|aik|one)\b", lowered):
+        new_qty = 1
+    elif re.search(r"\b(two)\b", lowered):
+        new_qty = 2
+    else:
+        new_qty = None
+
+    spice_level = None
+    if "spicy" in lowered or "tez mirch" in lowered:
+        spice_level = "spicy"
+    elif "mild" in lowered or "kam mirch" in lowered or "not spicy" in lowered:
+        spice_level = "mild"
+    elif "medium" in lowered:
+        spice_level = "medium"
+
+    remove_item = bool(re.search(r"\b(remove|hata|nikaal|cancel)\b", lowered))
+    correction_words = ("wait", "actually", "instead", "nahi", "nahin", "no", "change", "replace")
+    is_replacement = any(word in lowered for word in correction_words)
+
+    if target_index is not None and matched_item and matched_item.id != items[target_index].get("item_id") and is_replacement:
+        old_line = items[target_index]
+        replacement_qty = new_qty if new_qty is not None else old_line.get("qty", 1)
+        cart = update_cart(cart, item_index=target_index, remove=True)
+        cart = add_to_cart(
+            cart,
+            item_id=matched_item.id,
+            name=matched_item.name,
+            unit_price=matched_item.price,
+            qty=replacement_qty,
+            modifiers={"spice_level": spice_level} if spice_level else {},
+            selections={},
+            person_label=old_line.get("person_label"),
+            menu_items_dict=menu_items,
+        )
+    elif target_index is not None and (new_qty is not None or spice_level or remove_item):
+        line = items[target_index]
+        modifiers = dict(line.get("modifiers") or {})
+        if spice_level:
+            modifiers["spice_level"] = spice_level
+        cart = update_cart(
+            cart,
+            item_index=target_index,
+            qty=new_qty,
+            modifiers=modifiers if spice_level else None,
+            remove=remove_item,
+            menu_items_dict=menu_items,
+        )
+    else:
+        return {
+            "cart": cart,
+            "needs_confirmation": False,
+            "interrupted": False,
+            "reply_text": "What would you like me to change in the order?",
+        }
+
+    cart = calculate_total(cart, db)
+    if cart.get("items"):
+        eta = estimate_eta(cart["items"], db)
+        readback_items = []
+        for line in cart["items"]:
+            modifiers = line.get("modifiers") or {}
+            spice = modifiers.get("spice_level")
+            label = f"{line.get('qty', 1)} {line.get('name', line['item_id'])}"
+            if spice:
+                label += f" ({spice})"
+            readback_items.append(label)
+        reply_text = (
+            f"Updated order: {', '.join(readback_items)}. Total is Rs "
+            f"{cart.get('total', 0):,} including tax, about {eta} minutes. "
+            "Shall I confirm this order?"
+        )
+        return {
+            "cart": cart,
+            "needs_confirmation": True,
+            "interrupted": False,
+            "reply_text": reply_text,
+            "eta_minutes": eta,
+        }
+
+    return {
+        "cart": cart,
+        "needs_confirmation": False,
+        "interrupted": False,
+        "reply_text": "I removed that item. Would you like to add anything else?",
+        "eta_minutes": None,
+    }
+
+
+def _save_order_node(
+    state: DastarkhwanAgentState,
+    db: Session,
+) -> dict:
+    evaluation = state.get("evaluation", {})
+    if evaluation.get("passed") is not True:
+        raise ValueError("Refusing to save an order that has not passed verification")
+
+    cart = state.get("cart") or {}
+    items = cart.get("items", [])
+    if not items:
+        raise ValueError("Refusing to save an empty cart")
+
+    order_id = f"ord_{uuid4().hex[:12]}"
+    eta_minutes = state.get("eta_minutes")
+    created_at = datetime.now(timezone.utc).isoformat()
+    order = OrderModel(
+        order_id=order_id,
+        status="placed",
+        subtotal=cart.get("subtotal", 0),
+        tax=cart.get("tax", 0),
+        total=cart.get("total", 0),
+        created_at=created_at,
+        channel=state.get("channel", "web"),
+        scheduled_for=state.get("scheduled_for"),
+        eta_minutes=eta_minutes,
+        customer_name=(state.get("customer") or {}).get("name"),
+        order_type=state.get("order_type", "takeaway"),
+        evaluation={
+            "passed": evaluation.get("passed", False),
+            "mismatches": evaluation.get("mismatches", []),
+        },
+        status_history=[{"status": "placed", "timestamp": created_at}],
+    )
+    db.add(order)
+    for item in items:
+        db.add(
+            OrderItemModel(
+                order_id=order_id,
+                item_id=item["item_id"],
+                name=item.get("name", item["item_id"]),
+                qty=item.get("qty", 1),
+                modifiers=item.get("modifiers", {}),
+                selections=item.get("selections", {}),
+                person_label=item.get("person_label"),
+                unit_price=item.get("unit_price", 0),
+                line_total=item.get("line_total", 0),
+            )
+        )
+    db.commit()
+
+    return {
+        "order_id": order_id,
+        "order_status": "placed",
+        "needs_confirmation": False,
+    }
+
+
+def _handoff_for_customer_request(state: DastarkhwanAgentState, db: Session) -> dict:
+    if state.get("handoff_reason"):
+        return handoff_node(state, db)
+    return handoff_node({**state, "handoff_reason": "customer_request"}, db)
+
+
+def _unsupported_intent_node(_: DastarkhwanAgentState) -> dict:
+    return {
+        "reply_text": "I can help place an order right now. What would you like to order?",
+        "needs_confirmation": False,
+    }
+
+
+def _route_after_router(state: DastarkhwanAgentState) -> str:
+    if state.get("recovery_verification_pending"):
+        return "recovery_verify"
+    if state.get("interrupted") and state.get("needs_confirmation"):
+        return "barge_in"
+    if state.get("interrupted"):
+        return "order"
+    if state.get("needs_confirmation"):
+        return "confirm"
+    if state.get("intent") == "complaint":
+        return "handoff"
+    if state.get("intent") == "order":
+        return "order"
+    return "unsupported"
+
+
+def _route_after_tools(state: DastarkhwanAgentState) -> str:
+    if state.get("sold_out_item_id"):
+        return "substitution"
+    if not state.get("needs_confirmation") or not (state.get("cart") or {}).get("items"):
+        return "finish"
+    return "verifier"
+
+
+def _route_after_verifier(state: DastarkhwanAgentState) -> str:
+    if (state.get("evaluation") or {}).get("passed"):
+        return "finish"
+    return "clarify"
+
+
+def _route_after_clarify(state: DastarkhwanAgentState) -> str:
+    return "handoff" if state.get("handoff") else "finish"
+
+
+def _route_after_confirm(state: DastarkhwanAgentState) -> str:
+    return "save" if state.get("order_status") == "placed" else "finish"
+
+
+def build_graph(
+    checkpointer: Any,
+    db_session_factory: sessionmaker = SessionLocal,
+):
+    """Build the customer ordering graph with a caller-owned PostgreSQL checkpointer.
+
+    Keep the checkpointer context open for as long as this compiled graph is used.
+    Invoke it through ``invoke_graph`` so the session_id is always its thread_id.
+    """
+    workflow = StateGraph(DastarkhwanAgentState)
+    workflow.add_node("capture_user", _capture_user_turn)
+    workflow.add_node("recover", _recover_session_node)
+    workflow.add_node("recovery_verify", _verify_recovered_cart_node)
+    workflow.add_node("router", router_node)
+    workflow.add_node("order", _using_db(db_session_factory, order_node))
+    workflow.add_node("barge_in", _using_db(db_session_factory, _barge_in_node))
+    workflow.add_node("tools", _using_db(db_session_factory, _tools_node))
+    workflow.add_node("verifier", _using_db(db_session_factory, _verifier_node))
+    workflow.add_node("clarify", clarify_node)
+    workflow.add_node("substitution", _using_db(db_session_factory, _substitution_node))
+    workflow.add_node("confirm", confirm_node)
+    workflow.add_node("save", _using_db(db_session_factory, _save_order_node))
+    workflow.add_node("handoff", _using_db(db_session_factory, _handoff_for_customer_request))
+    workflow.add_node("unsupported", _unsupported_intent_node)
+    workflow.add_node("finish", _append_assistant_turn)
+
+    workflow.add_edge(START, "capture_user")
+    workflow.add_conditional_edges(
+        "capture_user",
+        _route_after_capture,
+        {"recover": "recover", "router": "router"},
+    )
+    workflow.add_edge("recover", "finish")
+    workflow.add_conditional_edges(
+        "router",
+        _route_after_router,
+        {
+            "order": "order",
+            "barge_in": "barge_in",
+            "confirm": "confirm",
+            "recovery_verify": "recovery_verify",
+            "handoff": "handoff",
+            "unsupported": "unsupported",
+        },
+    )
+    workflow.add_edge("order", "tools")
+    workflow.add_edge("barge_in", "tools")
+    workflow.add_conditional_edges(
+        "recovery_verify",
+        _route_after_recovery_verification,
+        {"barge_in": "barge_in", "finish": "finish"},
+    )
+    workflow.add_conditional_edges(
+        "tools",
+        _route_after_tools,
+        {"substitution": "substitution", "verifier": "verifier", "finish": "finish"},
+    )
+    workflow.add_conditional_edges(
+        "verifier",
+        _route_after_verifier,
+        {"finish": "finish", "clarify": "clarify"},
+    )
+    workflow.add_conditional_edges(
+        "clarify",
+        _route_after_clarify,
+        {"handoff": "handoff", "finish": "finish"},
+    )
+    workflow.add_conditional_edges(
+        "confirm",
+        _route_after_confirm,
+        {"save": "save", "finish": "finish"},
+    )
+    workflow.add_edge("save", "finish")
+    workflow.add_edge("substitution", "finish")
+    workflow.add_edge("unsupported", "finish")
+    workflow.add_edge("finish", END)
+    workflow.add_edge("handoff", END)
+
+    return workflow.compile(checkpointer=checkpointer)

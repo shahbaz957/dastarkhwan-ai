@@ -1,0 +1,98 @@
+from datetime import datetime, timezone
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from app.agent.graph import invoke_graph
+from app.db import get_db
+from app.models import AgentTraceModel
+
+
+router = APIRouter()
+
+
+class ChatRequest(BaseModel):
+    session_id: str
+    message: str
+    channel: str
+    interrupted: bool = False
+
+
+def _response_from_graph(result: dict[str, Any], session_id: str) -> dict[str, Any]:
+    interrupt_events = result.get("__interrupt__", [])
+    interrupt_payload = None
+    if interrupt_events:
+        interrupt_payload = getattr(interrupt_events[0], "value", None)
+
+    return {
+        "session_id": session_id,
+        "reply_text": (
+            "I am connecting you to our staff so they can help with this directly. "
+            "Your cart and this conversation go with you — no need to repeat anything."
+            if interrupt_payload
+            else result.get("reply_text", "")
+        ),
+        "cart": result.get("cart") or {"items": [], "subtotal": 0, "tax": 0, "total": 0},
+        "needs_confirmation": bool(result.get("needs_confirmation", False)),
+        "order_id": result.get("order_id"),
+        "order_status": result.get("order_status"),
+        "handoff": bool(result.get("handoff", False) or interrupt_payload),
+        "handoff_reason": result.get("handoff_reason")
+        or (interrupt_payload or {}).get("reason"),
+        "clarification_count": result.get("clarification_count", 0),
+        "eta_minutes": result.get("eta_minutes"),
+        "scheduled_for": result.get("scheduled_for"),
+        "recovered_session": bool(result.get("recovered_session", False)),
+        "evaluation": result.get("evaluation") or {"passed": True, "mismatches": []},
+    }
+
+
+@router.post("/chat")
+def chat(
+    payload: ChatRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    graph = getattr(request.app.state, "agent_graph", None)
+    if graph is None:
+        raise HTTPException(status_code=503, detail="Agent graph is not initialized")
+
+    try:
+        result = invoke_graph(
+            graph,
+            {
+                "session_id": payload.session_id,
+                "reply_text": payload.message,
+                "channel": payload.channel,
+                "interrupted": payload.interrupted,
+            },
+        )
+    except Exception as exc:
+        db.add(
+            AgentTraceModel(
+                session_id=payload.session_id,
+                timestamp=datetime.now(timezone.utc).isoformat(),
+                user_message=payload.message,
+                agent_reply="Unable to process chat turn",
+                evaluation={"passed": False, "mismatches": ["chat_processing_error"]},
+                passed=False,
+            )
+        )
+        db.commit()
+        raise HTTPException(status_code=500, detail="Unable to process chat turn") from exc
+
+    response = _response_from_graph(result, payload.session_id)
+    db.add(
+        AgentTraceModel(
+            session_id=payload.session_id,
+            timestamp=datetime.now(timezone.utc).isoformat(),
+            user_message=payload.message,
+            agent_reply=response["reply_text"],
+            evaluation=response["evaluation"],
+            passed=response["evaluation"].get("passed", True),
+        )
+    )
+    db.commit()
+    return response

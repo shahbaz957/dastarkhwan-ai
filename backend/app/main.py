@@ -1,11 +1,26 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 from app.db import get_db
 from app.models import MenuItemModel
+from app.agent.graph import build_graph, postgres_checkpointer
+from app.routers.chat import router as chat_router
+from app.routers.orders import router as orders_router
+from app.routers.reservations import router as reservations_router
+from app.routers.admin import router as admin_router
+from app.routers.feedback import router as feedback_router
 
-app = FastAPI(title="Dastarkhwan AI Backend", version="1.0.0")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    with postgres_checkpointer() as checkpointer:
+        app.state.agent_graph = build_graph(checkpointer)
+        yield
+
+app = FastAPI(title="Dastarkhwan AI Backend", version="1.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -14,6 +29,12 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(chat_router)
+app.include_router(orders_router)
+app.include_router(reservations_router)
+app.include_router(admin_router)
+app.include_router(feedback_router)
 
 @app.get("/health")
 def health_check():

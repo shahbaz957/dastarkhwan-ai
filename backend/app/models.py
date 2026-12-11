@@ -149,6 +149,9 @@ class HandoffModel(Base):
 
     handoff_id = Column(String, primary_key=True, index=True)
     session_id = Column(String, nullable=False)
+    reason = Column(String, nullable=False)
+    transcript = Column(JSON, default=list, nullable=False)
+    cart = Column(JSON, default=dict, nullable=False)
     status = Column(String, nullable=False, default="pending")
     action = Column(String, nullable=True)
     resumed = Column(Boolean, default=False, nullable=False)
