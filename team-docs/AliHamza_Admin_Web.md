@@ -10,7 +10,7 @@ Everything the restaurant staff sees is your work. An order comes in, the kitche
 - Handoff inbox: when the agent gets stuck, show staff the transcript + cart
 - Show evaluation result and simple analytics
 
-## Goal (by end of Day 3)
+## Goal (by end of Day 2 — deadline is 2 days)
 - Customer places an order, it appears in your queue immediately
 - Staff changes status, and the customer sees the updated status
 - If you mark an item sold out, the customer cannot order it
@@ -29,6 +29,43 @@ Everything the restaurant staff sees is your work. An order comes in, the kitche
 - Menu availability — on/off toggle next to every item
 - Reservations list — name, masked phone, date/time read-back, party size
 - Handoff + analytics — handoff cases (transcript, cart, reason), evaluation pass/fail, and 4 simple numbers: most ordered dish, busy hours, cancelled orders, deal performance
+
+
+## Complete pages you must cover (no page missing)
+Build these routes in `web/src/app/admin/`. A page is done only when its scenario passes on mock data AND on the real API.
+- `/admin` Dashboard home — today's orders, revenue, pending orders, advance pickups due soon, low-stock alerts, handoff waiting count, daily summary card. Scenario: admin opens one page and knows the whole restaurant state
+- `/admin/kitchen` Kitchen queue — pending orders first, items/qty/spice/deal selections/grouped by person, channel, time waiting, ETA, evaluation fail highlighted. Status buttons: Accept → Preparing → Ready → Completed. Scenario: new order appears within 3 seconds, status change reaches customer
+- `/admin/orders/[id]` Order detail — full items, customer name, masked phone, total, evaluation report (passed/mismatches), status history. Scenario: failed evaluation order is clearly flagged before kitchen cooks it
+- `/admin/pickups` Advance pickups board — sorted by pickup time, time left, pickup code, start-preparing time, status buttons Preparing → Ready for Pickup → Picked Up, plus Cancel/No-Show, overdue red, completed list. Scenario: tomorrow 7 PM pickup tracked until picked up, nothing disappears
+- `/admin/menu` Menu availability — every item with available/sold-out toggle, auto sold-out reason shown when ingredient finished. Scenario: toggle off → customer menu greys item; ingredient finished → item blocked with reason
+- `/admin/reservations` Reservations — name, masked phone, exact date/time, party size, status. Scenario: "kal 8 baje, 4 log" booking shows correct date/time
+- `/admin/handoffs` Handoff inbox — summary, full transcript, cart, reason, Approve / Reject / Modify buttons. Scenario: staff approves, customer conversation resumes, customer does not repeat order
+- `/admin/inventory` Inventory — ingredient, stock, unit, threshold, expiry, supplier, low=yellow, finished/expired=red, stock in/out/wastage form. Scenario: order deducts stock, low stock alert appears
+- `/admin/purchase-orders` Purchase orders — agent-drafted orders with suggested quantity and reason, Approve/Reject, Mark Received when delivery arrives. Scenario: approve → mark received → stock increases → blocked dish available again
+- `/admin/analytics` Analytics — charts for most ordered dish, peak hours, cancellations, deal performance, average order value, plus question box for owner queries. Scenario: "Which dish sold most this week?" shows answer with numbers
+- `/admin/feedback` Feedback + failures — ratings list, failure counts by category (wrong item, wrong qty, repeated clarification, API failure, disconnect, unresolved). Scenario: repeated clarification problem is visible to owner
+- Every page: loading state, empty state, error state with retry, large readable fonts for kitchen use
+
+## Complete flow you are part of
+1. Customer confirms order → it appears in your kitchen queue (polling every 3 seconds)
+2. You accept and move status forward → customer sees each change live
+3. Advance pickup stays on pickups board → kitchen starts near start-preparing time → ready → picked up/completed
+4. Ingredient runs low → alert on dashboard → agent draft purchase order → you approve → delivery received → stock back up
+5. Agent gets stuck → handoff inbox → you approve/reject/modify → conversation resumes
+6. Day ends → daily summary and analytics show owner the full picture
+
+## Your scenario checklist (test each one yourself)
+- [ ] New order appears in queue, deal shown expanded, group order grouped by person
+- [ ] Status buttons move forward only, customer sees change
+- [ ] Advance pickup tracked: scheduled → preparing → ready → picked up, overdue highlighted
+- [ ] Availability toggle works, auto sold-out reason shown
+- [ ] Reservation list correct, phone masked
+- [ ] Handoff approve/reject/modify works and resumes
+- [ ] Evaluation failed order highlighted with mismatches
+- [ ] Low-stock and expiry alerts visible, purchase order approve + mark received raises stock
+- [ ] Analytics charts + owner question answer
+- [ ] Feedback and failure counts visible
+- [ ] Loading, empty, error states on every page
 
 ## How to use the API
 - All admin calls go through your own file: `web/src/lib/admin-api.ts`
@@ -51,10 +88,14 @@ Everything the restaurant staff sees is your work. An order comes in, the kitche
 - UI library and colors are your choice. Keep fonts large and clear, kitchen staff read from a distance
 - Do not spend time on heavy animation. First make everything work
 
+## Independence
+- Your work does not depend on anyone. Start immediately against the admin fixtures in `contracts/fixtures/` and `mock_server.py` in the repo root. If Abdullah's backend or Faizan's customer web is not ready, your admin screens still build and test fully on mock data.
+- Deadline is **2 days**. If you are blocked more than 30 minutes, build against the mock/fixture and tell Shahbaz. Never wait.
+
 ## Day-by-day
-- **Day 1:** All admin screens working on mock data
-- **Day 2:** Turn mock off, connect Abdullah's real API. Test the queue with an order from Faizan's side
-- **Day 3:** Polish and bug fixes only. Rehearse the demo flow
+- **Day 1:** All admin screens working on mock data first, then evening: turn mock off, connect Abdullah's real API, test queue with a real order
+- **Day 2 morning:** Advance pickups board, inventory/alerts, purchase-order approval, handoff actions, analytics verified
+- **Day 2 afternoon:** Polish and bug fixes only. Demo rehearsal with the team
 
 ## How to test alone (wait for nobody)
 - First test all screens in mock mode
@@ -65,8 +106,8 @@ Everything the restaurant staff sees is your work. An order comes in, the kitche
 
 ## Integration
 - Day 1 evening: switch from mock to Abdullah's real API
-- Day 2: Faizan places an order, it appears in your queue, you change status, Faizan sees it — test this full loop
-- Day 3: no new features, fixes only
+- Day 2 morning: full loop test — Faizan orders, your queue shows it, you change status, Faizan sees it
+- Day 2 afternoon: feature freeze, fixes and rehearsal only
 
 ## Done checklist
 - [ ] Orders appear in the queue, deals shown expanded
