@@ -1,4 +1,5 @@
 import type {
+  Cart,
   ChatRequest,
   ChatResponse,
   FeedbackRequest,
@@ -31,12 +32,103 @@ export const API_BASE_URL = (
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// In-memory mock trackers so Day 1 mock mode demonstrates cancellation & scheduled pickups cleanly
+const MOCK_CANCELLED_STORAGE_KEY = "dastarkhwan_mock_cancelled_orders";
+const MOCK_SCHEDULED_STORAGE_KEY = "dastarkhwan_mock_scheduled_orders";
+
+type ScheduledMockInfo = { scheduled_for: string; pickup_code: string };
+
+// In-memory fallbacks (synced with localStorage so mock state survives browser refresh)
 const mockCancelledOrders = new Set<string>();
-const mockScheduledOrders = new Map<
-  string,
-  { scheduled_for: string; pickup_code: string }
->();
+const mockScheduledOrders = new Map<string, ScheduledMockInfo>();
+let lastMockCart: Cart | null = null;
+
+function readCancelledSet(): Set<string> {
+  if (typeof window === "undefined") return new Set(mockCancelledOrders);
+  try {
+    const raw = window.localStorage.getItem(MOCK_CANCELLED_STORAGE_KEY);
+    const parsed = raw ? (JSON.parse(raw) as string[]) : [];
+    return new Set([...mockCancelledOrders, ...parsed]);
+  } catch {
+    return new Set(mockCancelledOrders);
+  }
+}
+
+function markOrderCancelled(orderId: string): void {
+  const next = readCancelledSet();
+  next.add(orderId);
+  mockCancelledOrders.add(orderId);
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(
+        MOCK_CANCELLED_STORAGE_KEY,
+        JSON.stringify(Array.from(next))
+      );
+    } catch {
+      // ignore storage quota/privacy errors
+    }
+  }
+}
+
+function unmarkOrderCancelled(orderId: string): void {
+  const next = readCancelledSet();
+  next.delete(orderId);
+  mockCancelledOrders.delete(orderId);
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(
+        MOCK_CANCELLED_STORAGE_KEY,
+        JSON.stringify(Array.from(next))
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }
+}
+
+function readScheduledMap(): Record<string, ScheduledMockInfo> {
+  const merged: Record<string, ScheduledMockInfo> = Object.fromEntries(
+    mockScheduledOrders.entries()
+  );
+  if (typeof window === "undefined") return merged;
+  try {
+    const raw = window.localStorage.getItem(MOCK_SCHEDULED_STORAGE_KEY);
+    if (raw) {
+      Object.assign(merged, JSON.parse(raw) as Record<string, ScheduledMockInfo>);
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return merged;
+}
+
+function saveScheduledOrder(orderId: string, info: ScheduledMockInfo): void {
+  mockScheduledOrders.set(orderId, info);
+  const next = { ...readScheduledMap(), [orderId]: info };
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(
+        MOCK_SCHEDULED_STORAGE_KEY,
+        JSON.stringify(next)
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }
+}
+
+function recalcMockCart(cart: Cart): Cart {
+  const subtotal = cart.items.reduce(
+    (sum, item) => sum + (item.line_total ?? item.unit_price * item.qty),
+    0
+  );
+  const tax = Math.round(subtotal * 0.05);
+  return {
+    items: cart.items,
+    subtotal,
+    tax,
+    total: subtotal + tax,
+  };
+}
 
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE_URL}${path}`, {
@@ -75,6 +167,112 @@ export async function sendChat(payload: ChatRequest): Promise<ChatResponse> {
     await delay(300);
     const msg = payload.message.toLowerCase();
 
+    // 1. Handle Remove / Decrement (-) in mock mode
+    if (msg.includes("remove")) {
+      const baseCart: Cart = lastMockCart
+        ? structuredClone(lastMockCart)
+        : { items: [], subtotal: 0, tax: 0, total: 0 };
+
+      const decrementOne = /\bremove\s+1\b/.test(msg);
+      let updated = false;
+
+      baseCart.items = baseCart.items.reduce<Cart["items"]>((acc, item) => {
+        if (!updated && msg.includes(item.name.toLowerCase())) {
+          updated = true;
+          if (decrementOne && item.qty > 1) {
+            const newQty = item.qty - 1;
+            acc.push({
+              ...item,
+              qty: newQty,
+              line_total: item.unit_price * newQty,
+            });
+          }
+          return acc;
+        }
+        acc.push(item);
+        return acc;
+      }, []);
+
+      if (!updated) {
+        baseCart.items = [];
+      }
+
+      const finalCart = recalcMockCart(baseCart);
+      lastMockCart = structuredClone(finalCart);
+
+      return {
+        session_id: payload.session_id,
+        reply_text:
+          finalCart.items.length === 0
+            ? "Removed from your cart. Your cart is now empty."
+            : `Updated your cart. Total is Rs ${finalCart.total.toLocaleString()} including tax.`,
+        cart: finalCart,
+        needs_confirmation: finalCart.items.length > 0,
+        order_id: null,
+        order_status: null,
+        handoff: false,
+        handoff_reason: null,
+        clarification_count: 0,
+        eta_minutes: finalCart.items.length > 0 ? 25 : null,
+        scheduled_for: null,
+        recovered_session: false,
+      };
+    }
+
+    // 2. Handle Increment (+) on an existing item in mock mode
+    if (/\badd\s+1\b/.test(msg) && lastMockCart && lastMockCart.items.length > 0) {
+      const existingIdx = lastMockCart.items.findIndex((item) =>
+        msg.includes(item.name.toLowerCase())
+      );
+      if (existingIdx !== -1) {
+        const nextCart = structuredClone(lastMockCart);
+        const target = nextCart.items[existingIdx];
+        target.qty += 1;
+        target.line_total = target.unit_price * target.qty;
+
+        const finalCart = recalcMockCart(nextCart);
+        lastMockCart = structuredClone(finalCart);
+
+        return {
+          session_id: payload.session_id,
+          reply_text: `Added 1 more ${target.name}. Total is Rs ${finalCart.total.toLocaleString()} including tax.`,
+          cart: finalCart,
+          needs_confirmation: true,
+          order_id: null,
+          order_status: null,
+          handoff: false,
+          handoff_reason: null,
+          clarification_count: 0,
+          eta_minutes: 25,
+          scheduled_for: null,
+          recovered_session: false,
+        };
+      }
+    }
+
+    // 3. Handle "Yes, confirm order" without overwriting the current mock cart
+    if (
+      msg.includes("confirm") &&
+      lastMockCart &&
+      lastMockCart.items.length > 0
+    ) {
+      return {
+        session_id: payload.session_id,
+        reply_text:
+          "Great! Click 'Confirm order' in your Live Cart to finish checkout.",
+        cart: structuredClone(lastMockCart),
+        needs_confirmation: true,
+        order_id: null,
+        order_status: null,
+        handoff: false,
+        handoff_reason: null,
+        clarification_count: 0,
+        eta_minutes: 25,
+        scheduled_for: null,
+        recovered_session: false,
+      };
+    }
+
     let response: ChatResponse;
     if (msg.includes("deal 2") || msg.includes("deal do")) {
       response = structuredClone(MOCK_CHAT_DEAL);
@@ -92,12 +290,17 @@ export async function sendChat(payload: ChatRequest): Promise<ChatResponse> {
       response = structuredClone(MOCK_CHAT_ORDER);
     }
 
-    // Tag person_label in mock mode when user assigns a person (Module 5)
-    const personMatch = payload.message.match(/(?:for|person)\s+([A-Za-z0-9 ]+?)(?:$|,|\.)/i);
-    if (personMatch && response.cart.items.length > 0) {
-      const label = personMatch[0].toLowerCase().startsWith("person")
-        ? personMatch[0].trim()
-        : personMatch[1].trim();
+    // Safely extract person_label (never swallows "from cart" or "for pickup")
+    const numberedPerson = payload.message.match(/\b(Person\s+\d+)\b/i);
+    const namedPerson = payload.message.match(/\bfor\s+([A-Za-z]+)\b/i);
+    const ignoredForWords = new Set(["pickup", "later", "tomorrow", "today"]);
+    const label = numberedPerson
+      ? numberedPerson[1].trim()
+      : namedPerson && !ignoredForWords.has(namedPerson[1].toLowerCase())
+      ? namedPerson[1].trim()
+      : null;
+
+    if (label && response.cart.items.length > 0) {
       response.cart.items = response.cart.items.map((item, idx) =>
         idx === 0 ? { ...item, person_label: label } : item
       );
@@ -110,11 +313,18 @@ export async function sendChat(payload: ChatRequest): Promise<ChatResponse> {
       msg.includes("schedule") ||
       msg.includes("later")
     ) {
+      if (lastMockCart && lastMockCart.items.length > 0) {
+        response.cart = structuredClone(lastMockCart);
+      }
       const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
       tomorrow.setHours(19, 0, 0, 0);
       response.scheduled_for = tomorrow.toISOString();
       response.pickup_code = "4821";
-      response.reply_text = `${response.reply_text} Scheduled pickup for tomorrow at 7:00 PM (Code: 4821).`;
+      response.reply_text = `Scheduled pickup saved (Code: 4821). Total is Rs ${response.cart.total.toLocaleString()} including tax. Shall I confirm?`;
+    }
+
+    if (response.cart.items.length > 0) {
+      lastMockCart = structuredClone(response.cart);
     }
 
     response.session_id = payload.session_id;
@@ -139,12 +349,13 @@ export async function confirmOrder(
       res.scheduled_for = payload.scheduled_for;
       res.order_type = "pickup";
       res.pickup_code = "4821";
-      mockScheduledOrders.set(res.order_id, {
+      saveScheduledOrder(res.order_id, {
         scheduled_for: payload.scheduled_for,
         pickup_code: "4821",
       });
     }
-    mockCancelledOrders.delete(res.order_id);
+    unmarkOrderCancelled(res.order_id);
+    lastMockCart = null;
     return res;
   }
 
@@ -165,13 +376,13 @@ export async function getOrderStatus(
     await delay(150);
     const res = structuredClone(MOCK_ORDER_STATUS);
     res.order_id = orderId;
-    if (mockCancelledOrders.has(orderId)) {
+    if (readCancelledSet().has(orderId)) {
       res.status = "cancelled";
       res.can_cancel = false;
       res.can_change = false;
       return res;
     }
-    const sched = mockScheduledOrders.get(orderId);
+    const sched = readScheduledMap()[orderId];
     if (sched) {
       res.status = "scheduled";
       res.scheduled_for = sched.scheduled_for;
@@ -189,7 +400,7 @@ export async function cancelOrder(
 ): Promise<OrderCancelResponse> {
   if (USE_MOCKS) {
     await delay(200);
-    mockCancelledOrders.add(orderId);
+    markOrderCancelled(orderId);
     return {
       ...MOCK_ORDER_CANCEL,
       order_id: orderId,

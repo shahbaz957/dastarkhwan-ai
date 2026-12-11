@@ -16,16 +16,92 @@ function normalizeSearch(str: string): string {
     .trim();
 }
 
-function pickDishImage(name: string, category?: string): string {
+const DRINK_IMAGE_PATHS = new Set([
+  "/images/pepsi.jpg",
+  "/images/coke.jpg",
+  "/images/7up.jpg",
+  "/images/drink.jpg",
+]);
+
+function pickDishImage(name: string, category?: string): string | null {
   const key = `${name} ${category || ""}`.toLowerCase();
-  if (key.includes("biryani")) return "/images/biryani.jpg";
-  if (key.includes("kebab") || key.includes("bbq") || key.includes("tikka")) {
+
+  // Specific drinks
+  if (key.includes("pepsi")) return "/images/pepsi.jpg";
+  if (key.includes("7up") || key.includes("7-up") || key.includes("seven up")) {
+    return "/images/7up.jpg";
+  }
+  if (
+    key.includes("coke") ||
+    key.includes("coca-cola") ||
+    key.includes("coca cola") ||
+    key.includes("cola")
+  ) {
+    return "/images/coke.jpg";
+  }
+
+  // Other beverages
+  if (
+    key.includes("drink") ||
+    key.includes("beverage") ||
+    key.includes("sprite") ||
+    key.includes("fanta") ||
+    key.includes("water") ||
+    key.includes("lassi") ||
+    key.includes("chai") ||
+    key.includes("tea") ||
+    key.includes("soda") ||
+    key.includes("margarita") ||
+    key.includes("juice")
+  ) {
+    return "/images/drink.jpg";
+  }
+
+  // Desserts & sides
+  if (key.includes("kheer") || key.includes("dessert") || key.includes("sweet")) {
+    return "/images/kheer.jpg";
+  }
+  if (key.includes("raita") || key.includes("yogurt")) {
+    return "/images/raita.jpg";
+  }
+  if (key.includes("salad") || key.includes("kachumber")) {
+    return "/images/salad.jpg";
+  }
+
+  // Mains & breads
+  if (key.includes("daal") || key.includes("dal")) {
+  return "/images/daal.jpg";
+  }
+  if (key.includes("biryani") || key.includes("pulao")) {
+    return "/images/biryani.jpg";
+  }
+  if (
+    key.includes("kebab") ||
+    key.includes("kabab") ||
+    key.includes("bbq") ||
+    key.includes("tikka") ||
+    key.includes("boti")
+  ) {
     return "/images/kebab.jpg";
   }
-  if (key.includes("naan") || key.includes("roti") || key.includes("bread")) {
+  if (
+    key.includes("naan") ||
+    key.includes("roti") ||
+    key.includes("paratha") ||
+    key.includes("bread")
+  ) {
     return "/images/naan.jpg";
   }
-  return "/images/karahi.jpg";
+  if (
+    key.includes("karahi") ||
+    key.includes("karhai") ||
+    key.includes("handi") ||
+    key.includes("deal")
+  ) {
+    return "/images/karahi.jpg";
+  }
+
+  return null;
 }
 
 function extractUrduSubtitle(item: MenuItem): string | null {
@@ -105,10 +181,17 @@ function MenuCardPhoto({
 }) {
   const [failed, setFailed] = useState(false);
   const src = pickDishImage(name, category);
+  const isDrink = src !== null && DRINK_IMAGE_PATHS.has(src);
 
   return (
-    <div className="relative h-44 w-full overflow-hidden bg-linear-to-br from-[#F4DFC8] via-[#EAC6A4] to-[#D99B66]">
-      {!failed ? (
+    <div
+      className={`relative h-44 w-full overflow-hidden ${
+        isDrink
+          ? "bg-linear-to-br from-[#EAF5EE] via-[#D8EDE1] to-[#C2E2D0]"
+          : "bg-linear-to-br from-[#F4DFC8] via-[#EAC6A4] to-[#D99B66]"
+      }`}
+    >
+      {src && !failed ? (
         <img
           src={src}
           alt={name}
@@ -123,11 +206,19 @@ function MenuCardPhoto({
             soldOut ? "grayscale opacity-60" : ""
           }`}
         >
-          <span className="font-serif text-2xl font-bold text-[#7C2D12]">
+          <span
+            className={`font-serif text-2xl font-bold ${
+              isDrink ? "text-[#0F5132]" : "text-[#7C2D12]"
+            }`}
+          >
             {name}
           </span>
           {category && (
-            <span className="mt-1 text-[10px] font-bold tracking-widest uppercase text-[#9A3412]/80">
+            <span
+              className={`mt-1 text-[10px] font-bold tracking-widest uppercase ${
+                isDrink ? "text-[#0F5132]/75" : "text-[#9A3412]/80"
+              }`}
+            >
               {category}
             </span>
           )}
