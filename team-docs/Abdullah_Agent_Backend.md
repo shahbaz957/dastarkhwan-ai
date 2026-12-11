@@ -10,7 +10,7 @@ You own the brain of the project. The customer speaks or types, your agent under
 - Implement all the rules listed below in code
 - Everyone else uses your API, so do not change the API contract
 
-## Goal (by end of Day 3)
+## Goal (by end of Day 2 — deadline is 2 days)
 
 - A text order creates the correct cart
 - On confirmation, the order is saved in the database
@@ -137,11 +137,15 @@ state = {
 - Keep a fallback: if the LLM fails, the agent must not crash — reply simply and offer handoff
 - Write 2 lines in `backend/README.md` on what you chose and why
 
+## Independence
+- Your work does not depend on anyone. Start immediately against `data/seed_menu.json`, `contracts/fixtures/`, and Shahbaz's scenarios in `eval/scenarios.json` (repo root). If frontend is not ready, test with curl and `test_contracts.sh`.
+- Deadline is **2 days**. If you are blocked more than 30 minutes, build against the mock/fixture and tell Shahbaz. Never wait.
+
 ## Day-by-day
 
-- **Day 1:** FastAPI + DB + seed load. `/menu` and text order through `/chat` work end to end
-- **Day 2:** Verifier, substitution, handoff, session recovery, ETA, all rules
-- **Day 3:** Bug fixes only. Make Shahbaz's scenarios pass. No new features
+- **Day 1:** FastAPI + DB + seed load. `/menu`, text order through `/chat`, verifier, all rules, substitution, handoff, session recovery, ETA, inventory deduction. Evening: Faizan, Talal and Hamza connect to your real API
+- **Day 2 morning:** Finish remaining modules (group, advance pickup, evaluator, feedback/failures, analytics query, purchase orders). Run Shahbaz's scenarios from `eval/scenarios.json` in the repo root and fix failures
+- **Day 2 afternoon:** Feature freeze. Bug fixes only, full demo rehearsal with the team. No new features
 
 ## How to test alone (wait for nobody)
 
@@ -158,7 +162,7 @@ state = {
 
 - You do not touch anyone else's code, and nobody touches yours
 - Day 1 evening: Faizan and Hafiz Talal switch from mock to your real API
-- Day 2 evening: full demo run together, then feature freeze
+- Day 2 morning: finish modules + scenarios pass. Day 2 afternoon: feature freeze, full demo rehearsal
 - If you are late, everyone keeps working on mocks. No one is blocked
 
 ## Done checklist
@@ -178,7 +182,7 @@ Build the working version of each. Simple and correct beats fancy and broken.
 - **Module 3 Substitution:** sold-out item → rank alternatives by same category, available, allergy-safe, nearest price (use tags/aliases metadata; embeddings optional if time). Offer 2 options, add only after customer approval
 - **Module 4 Smart configuration:** required choices (size, spice, deal slots) must be collected and validated in code before cart add. Invalid/incomplete config never enters cart
 - **Module 5 Group ordering:** every cart line carries `person_label` (Person 1, Person 2... or names). Support "Person 2 ka burger no mayo kar do" editing only that line. One combined total
-- **Module 6 Scheduled ordering:** accept future date/time, normalize (kal 7 baje), check operating hours + availability, save with `scheduled_for`, read back exact date/time. Reminder = in-app status/banner (no SMS in 3 days)
+- **Module 6 Scheduled ordering:** accept future date/time, normalize (kal 7 baje), check operating hours + availability, save with `scheduled_for`, read back exact date/time. Reminder = in-app status/banner (no SMS)
 - **Module 7 Kitchen dashboard API:** queue + status endpoints for Hamza (already above), status history saved in DB
 - **Module 8 Workload ETA:** `eta_minutes` from pending orders in queue + each item's `prep_time_minutes`. Tell customer delay before confirmation
 - **Module 9 Staff handoff:** pause with LangGraph `interrupt()`, send summary + transcript + cart + reason to admin. Staff approve/reject/modify via `PATCH /admin/handoffs/{id}`, then resume with `Command(resume=...)`
@@ -211,7 +215,5 @@ The agent also works for the restaurant, not only the customer. It watches stock
 - **Wastage tracking:** staff records wastage (spoiled/dropped), agent deducts and includes it in failure/cost report
 - **Daily operations summary:** end of day agent prepares: total orders, revenue, top dish, cancelled orders, low-stock list, wastage, feedback average. Shown on admin dashboard
 - **Endpoints:** `GET /admin/inventory`, `POST /admin/inventory/{id}/adjust` (stock in/out/wastage), `GET /admin/inventory/alerts`, `POST /admin/purchase-orders` (agent draft), `PATCH /admin/purchase-orders/{id}` (admin approve/reject), `GET /admin/daily-summary`
-
----
 
 # Tension ni leni bhai i Know deadline bht short ha and also i know ye mainly meri waja se hua to mazrat, but we can do it with unity InshAllah. Thanks for understanding , i will be very thankful to you, Sweet Abdullah , baqi jitna hojaye best ha baqi ma krlu ga i know apka thora zayada ha but isko ma mazeed divide ni krsaka kyu k agent flow to kisi aik ko complete banana parna tha for integral understanding. Additional modules extra ha wese krna to lazmi ha agar hogaya thk warna ma dekh lu ga. :) thanks for your patience :)

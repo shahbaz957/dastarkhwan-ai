@@ -8,7 +8,7 @@ You own the voice only. The customer speaks, you produce text. The agent replies
 - If the customer speaks over the agent, stop the agent immediately (barge-in)
 - Hear Urdu-English mix correctly, for example "do chicken burger do, ek spicy"
 
-## Goal (by end of Day 3)
+## Goal (by end of Day 2 — deadline is 2 days)
 - Ordering by voice works and the cart is correct
 - The agent's reply comes back as voice
 - Interrupting stops the agent and the new request is heard
@@ -33,7 +33,7 @@ Important: you do NOT call `POST /chat` yourself in the integrated app. Faizan i
 ## Interface with Faizan
 - Faizan gives you: the mic button place and `session_id`
 - You give Faizan: `onTranscript(text, {interrupted})` and voice state (listening / speaking / idle)
-- Faizan first puts a fake button. On Day 2 your real module replaces it
+- Faizan first puts a fake button. On Day 1 evening your real module replaces it
 - Integration is that one swap. Nothing else should need changing
 
 ## Interruption (your part)
@@ -62,10 +62,49 @@ Before choosing, test:
 - Barge-in, or a stop button
 - Error handling: no mic permission or STT failure shows a clear message, page must not crash
 
+
+## Complete voice flow (step by step)
+1. Customer taps mic button in Faizan's chat. Your module asks mic permission. Denied → clear message, text ordering still works
+2. State becomes **listening**. Customer speaks Urdu-English mix, for example "do chicken burger do, ek spicy"
+3. Streaming STT converts voice to text. Show live partial text if your provider supports it, final text when customer stops speaking
+4. You hand final text to Faizan: `onTranscript(text, {interrupted: false})`. Faizan sends it to the agent. You never call `/chat` yourself in the integrated app
+5. State becomes **thinking** while agent replies. Faizan gives you `reply_text`
+6. State becomes **speaking**. TTS speaks the reply. Numbers, totals, dates, and pickup codes must be spoken clearly
+7. While speaking, VAD keeps listening. Customer starts speaking → TTS stops immediately, state back to listening, new transcript sent with `interrupted: true`. Agent cancels pending confirmation and applies the correction
+8. Customer taps stop/mic-off → everything stops cleanly, state **idle**, no stuck audio
+9. Connection drops mid-order → on reconnect, same session continues, agent offers recovered cart, voice works again without page refresh
+10. After order completes, ask rating by voice ("Order kaisa raha, 1 se 5?") and pass the number to Faizan to submit
+
+## Components you must build
+- `VoiceButton` — mic on/off, shows listening / thinking / speaking / idle state clearly
+- STT adapter — one file wrapping your chosen provider, so provider can be swapped without touching UI
+- TTS adapter — same, with free browser fallback if paid TTS fails
+- VAD/barge-in logic — detect speech during TTS, stop audio fast, set interrupted flag
+- Error handling — no mic, no permission, STT failure, TTS failure, network drop: clear message each time, page never crashes, text path always works
+- Test page (temporary, for your solo testing against mock) — speak, see transcript, hear mock reply
+- `README.md` in your folder — which STT/TTS you chose, why, cost/key needs, test result
+
+## Your scenario checklist (test each one yourself)
+- [ ] Simple voice order: "ek chicken biryani" → correct transcript, reply spoken
+- [ ] Code-switch: "do chicken burger do, ek spicy" → quantity and spice heard correctly
+- [ ] Urdu names: "karhai", "کڑاہی", "kam mirch", "kal 7 baje pickup" heard correctly
+- [ ] Barge-in: agent speaking, customer interrupts "wait, ek spicy kar do" → TTS stops, correction sent with interrupted true
+- [ ] Clarification by voice: agent asks "half ya full?", customer answers by voice, order continues
+- [ ] Advance pickup confirmation spoken clearly with date, time, and pickup code
+- [ ] Mic permission denied → clear message, text ordering still works
+- [ ] STT/TTS provider failure → fallback works or clear error, page does not crash
+- [ ] Disconnect and reconnect → voice works again, recovered cart offered
+- [ ] 20-sentence Urdu-English test done, result given to Shahbaz
+- [ ] Latency acceptable: reply starts speaking quickly after customer stops, no long silence
+
+## Independence
+- Your work does not depend on anyone. Start immediately against `mock_server.py` in the repo root. If Faizan's UI or Abdullah's backend is not ready, test voice on your own test page against the mock.
+- Deadline is **2 days**. If you are blocked more than 30 minutes, build against the mock/fixture and tell Shahbaz. Never wait.
+
 ## Day-by-day
-- **Day 1:** Choose STT/TTS. On a standalone test page, voice→text and text→voice both work. Test against the mock backend
-- **Day 2:** Put your module into Faizan's chat UI. Barge-in / stop button. Fix latency
-- **Day 3:** Give Shahbaz your 20-sentence test result (how many heard correctly). Bug fixes only
+- **Day 1:** Choose STT/TTS in the first hour. Voice→text and text→voice working, barge-in or stop button. Evening: plug your module into Faizan's chat UI and test against Abdullah's real API
+- **Day 2 morning:** Fix latency and recognition issues. Run the 20-sentence Urdu-English test
+- **Day 2 afternoon:** Give Shahbaz your voice test result. Bug fixes only, demo rehearsal
 
 ## How to test alone (wait for nobody)
 - Run the mock backend: `python3 mock_server.py`
@@ -76,8 +115,8 @@ Before choosing, test:
 
 ## Integration
 - Day 1 evening: test against Abdullah's real API through Faizan's chat
-- Day 2: final module inside Faizan's UI, run the full demo together
-- Day 3: no new features, fixes only
+- Day 2 morning: final module verified inside Faizan's UI
+- Day 2 afternoon: feature freeze, fixes and rehearsal only
 
 ## Done checklist
 - [ ] Voice order works and the cart is correct

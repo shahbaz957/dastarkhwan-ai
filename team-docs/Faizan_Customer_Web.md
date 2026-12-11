@@ -9,7 +9,7 @@ Everything the customer sees is your work: menu, deals, chat, cart, and order st
 - Show cart, confirmation, and order status
 - Reservation form
 
-## Goal (by end of Day 3)
+## Goal (by end of Day 2 — deadline is 2 days)
 - Customer sees the menu, picks a deal, orders through chat
 - Cart and total are always correct on screen
 - After confirmation, status changes are visible (placed → preparing → ready)
@@ -27,6 +27,36 @@ Everything the customer sees is your work: menu, deals, chat, cart, and order st
 - Cart drawer — items, quantity, spice, deal selections, total
 - Order status — poll every 3 seconds for status changes
 - Reservation form — name, phone, date, time, party size
+
+
+## Complete pages you must cover (no page missing)
+Build these routes in `web/src/app/`. A page is done only when its scenario below passes on mock data AND on the real API.
+- `/` Home — restaurant name, operating hours, order now / pickup later / book table buttons, featured deals. Scenario: customer understands in 5 seconds what to tap
+- `/menu` Menu — category filter, search (Urdu/Roman/English names), veg/halal filter, price, prep time, sold-out greyed out. Scenario: search "karhai" finds Chicken Karahi; sold-out Seekh Kebab cannot be added
+- Item / deal customize (sheet or `/menu/[id]`) — quantity, spice level, deal slots (main/drink/side) with price differences, allergy warning if item has allergens. Scenario: Deal 2 + Pepsi instead of 7up + kam mirch shows correct selections and total from API
+- `/chat` Order chat — text input, voice button place, agent replies, clarification options as tappable buttons, substitution options as buttons, handoff message ("staff ko bhej diya hai"), typing/listening/speaking states. Scenarios: "karahi chahiye" → half/full options; sold-out item → substitute options; complaint → handoff message, page does not break
+- Cart (drawer + `/cart`) — items grouped by person for group orders, quantity +/-, remove item, spice/selections shown, subtotal/tax/total from API, ETA shown. Scenario: Person 1 spicy biryani, Person 2 daal fry — editing one person does not change the other
+- `/checkout` Confirmation — full read-back summary, name + phone with PK format validation, order type (now / advance pickup with date-time picker), confirm button only active when backend says `needs_confirmation`. Scenario: vague reply never confirms; wrong phone format shows error; pickup tomorrow 7 PM shows exact date/time
+- `/orders` My Orders — current order + advance pickups list with status, pickup code, pickup time, reminder banner when time is near. Scenario: advance pickup appears here immediately after booking
+- `/orders/[id]` Order status — live status by 3-second polling (placed → accepted → preparing → ready → completed, or scheduled → ready for pickup → picked up), ETA, cancel/change buttons only when `can_cancel`/`can_change`. Scenario: admin changes status, customer sees it within 3 seconds without refresh
+- `/reservations` Book a table — name, phone, date, time, party size, confirmation with read-back. Scenario: "kal 8 baje, 4 log" booking shows exact date/time; invalid phone rejected
+- Feedback (modal after completion, or `/orders/[id]/feedback`) — rating 1-5, category, submit `POST /feedback`, thank-you state. Scenario: completed order shows feedback form once, submit works, form does not reappear
+- Recovery + error states on every page — loading skeleton, empty cart, empty orders, API failure message with retry, recovered-session banner. Scenario: refresh mid-order → cart back with banner; backend off → clear error, not blank screen; mobile layout checked at phone width
+
+## Your scenario checklist (test each one yourself)
+Use `eval/scenarios.json` in the repo root as reference. Your UI must handle these customer-facing cases:
+- [ ] Simple order, code-switch order, multi-item order — cart and total correct
+- [ ] Clarification: bare "karahi chahiye" shows half/full options
+- [ ] Deal substitution and missing deal slot question
+- [ ] Sold-out substitution options, allergy item blocked message
+- [ ] Group order grouped by person
+- [ ] Advance pickup booking, pickup code, My Orders status, outside-hours rejection message
+- [ ] Reservation with exact date/time read-back
+- [ ] Barge-in correction updates cart on screen
+- [ ] Session recovery banner after refresh/disconnect
+- [ ] Handoff message shown, chat stays usable
+- [ ] Feedback form after completion
+- [ ] Cancel button visible only in early status
 
 ## How to use the API
 - All your calls go through one file: `web/src/lib/api.ts`
@@ -53,10 +83,14 @@ Everything the customer sees is your work: menu, deals, chat, cart, and order st
 - It must look fine on mobile too, the demo may happen on a phone
 - Do not spend time on heavy animation. First make everything work, then make it pretty
 
+## Independence
+- Your work does not depend on anyone. Start immediately against `contracts/fixtures/` and `mock_server.py` in the repo root. If Abdullah's backend or Talal's voice is not ready, use mock data and the fake voice button.
+- Deadline is **2 days**. If you are blocked more than 30 minutes, build against the mock/fixture and tell Shahbaz. Never wait.
+
 ## Day-by-day
-- **Day 1:** All screens working on mock data. Put a fake voice button
-- **Day 2:** Turn mock off, connect Abdullah's real API. Plug in Talal's voice module. Check status polling
-- **Day 3:** Polish and bug fixes only. Run the demo flow twice
+- **Day 1:** All customer screens working on mock data first, then evening: turn mock off, connect Abdullah's real API, plug in Talal's voice module
+- **Day 2 morning:** Group cart, advance pickup, feedback form, status polling verified end to end
+- **Day 2 afternoon:** Polish and bug fixes only. Run the demo flow twice with the team
 
 ## How to test alone (wait for nobody)
 - First test all screens in mock mode
@@ -67,8 +101,8 @@ Everything the customer sees is your work: menu, deals, chat, cart, and order st
 
 ## Integration
 - Day 1 evening: switch from mock to Abdullah's real API
-- Day 2: plug in Talal's voice module, run the full demo together
-- Day 3: no new features, fixes only
+- Day 2 morning: voice + real API verified together
+- Day 2 afternoon: feature freeze, fixes and rehearsal only
 
 ## Done checklist
 - [ ] Menu + deal customize works
@@ -76,6 +110,9 @@ Everything the customer sees is your work: menu, deals, chat, cart, and order st
 - [ ] After confirmation, status changes are visible
 - [ ] Cart survives a page refresh
 - [ ] Voice button place is ready and Talal's module is plugged in
+- [ ] All pages above built: home, menu, customize, chat, cart, checkout, my orders, order status, reservations, feedback
+- [ ] Every scenario in your checklist tested on mock and real API
+- [ ] Loading, empty, and error states on every page; mobile layout checked
 
 
 ## Additional modules (all 12 are in scope — your part)
