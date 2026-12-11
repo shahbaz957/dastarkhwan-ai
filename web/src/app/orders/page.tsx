@@ -34,7 +34,7 @@ export default function OrdersPage() {
         status: "placed",
         eta_minutes: null,
         scheduled_for: null,
-        created_at: new Date().toISOString(),
+        created_at: "",
       },
       ...prev.filter((o) => o.order_id !== id),
     ]);
@@ -72,7 +72,7 @@ export default function OrdersPage() {
             Order from Menu &amp; Chat, or enter <code className="font-mono">ord_1001</code> above.
           </p>
           <Link
-            href="/"
+            href="/menu"
             className="inline-block rounded-xl bg-amber-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-amber-700"
           >
             Browse Menu &amp; Order
@@ -86,7 +86,17 @@ export default function OrdersPage() {
                 Advance Pickups ({advancePickups.length})
               </h2>
               {advancePickups.map((o) => (
-                <OrderStatusCard key={o.order_id} tracked={o} />
+                <div key={o.order_id} className="space-y-1.5">
+                  <div className="flex justify-end">
+                    <Link
+                      href={`/orders/${encodeURIComponent(o.order_id)}`}
+                      className="text-xs font-semibold text-indigo-700 hover:underline"
+                    >
+                      Open Single Order View &rarr;
+                    </Link>
+                  </div>
+                  <OrderStatusCard tracked={o} />
+                </div>
               ))}
             </section>
           )}
@@ -96,7 +106,17 @@ export default function OrdersPage() {
                 Live &amp; Recent Orders ({regularOrders.length})
               </h2>
               {regularOrders.map((o) => (
-                <OrderStatusCard key={o.order_id} tracked={o} />
+                <div key={o.order_id} className="space-y-1.5">
+                  <div className="flex justify-end">
+                    <Link
+                      href={`/orders/${encodeURIComponent(o.order_id)}`}
+                      className="text-xs font-semibold text-amber-700 hover:underline"
+                    >
+                      Open Single Order View &rarr;
+                    </Link>
+                  </div>
+                  <OrderStatusCard tracked={o} />
+                </div>
               ))}
             </section>
           )}

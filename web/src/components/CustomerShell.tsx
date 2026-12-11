@@ -1,12 +1,13 @@
 "use client";
 
+import { Suspense } from "react";
 import { usePathname } from "next/navigation";
 import { CustomerProvider } from "@/context/CustomerContext";
 import { Navbar } from "./Navbar";
 import { SessionBanner } from "./SessionBanner";
 import { CartDrawer } from "./CartDrawer";
 
-export function CustomerShell({ children }: { children: React.ReactNode }) {
+function CustomerShellInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   if (pathname?.startsWith("/admin")) {
     return <>{children}</>;
@@ -16,10 +17,22 @@ export function CustomerShell({ children }: { children: React.ReactNode }) {
     <CustomerProvider>
       <Navbar />
       <SessionBanner />
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-5">
-        {children}
-      </main>
+      <main className="mx-auto max-w-6xl px-4 py-6">{children}</main>
       <CartDrawer />
     </CustomerProvider>
+  );
+}
+
+export function CustomerShell({ children }: { children: React.ReactNode }) {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-zinc-50">
+          <div className="h-16 border-b border-zinc-200 bg-white" />
+        </div>
+      }
+    >
+      <CustomerShellInner>{children}</CustomerShellInner>
+    </Suspense>
   );
 }

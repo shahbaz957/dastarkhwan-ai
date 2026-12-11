@@ -4,14 +4,18 @@ import { useEffect, useState } from "react";
 import * as api from "@/lib/api";
 import type { ReservationResponse } from "@/types/customer";
 
+const PK_PHONE_REGEX = /^(?:\+92|0)3\d{2}-?\d{7}$/;
+
 export function ReservationForm() {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [date, setDate] = useState("");
   const [time, setTime] = useState("20:00");
+
   useEffect(() => {
     setDate(new Date(Date.now() + 86400000).toISOString().slice(0, 10));
   }, []);
+
   const [partySize, setPartySize] = useState(4);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -20,11 +24,18 @@ export function ReservationForm() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    const normalizedPhone = phone.replace(/\s+/g, "");
+    if (!PK_PHONE_REGEX.test(normalizedPhone)) {
+      setError("Please enter a valid Pakistani mobile number (e.g. 0300-1234567 or +923001234567).");
+      return;
+    }
+
     setLoading(true);
     try {
       const res = await api.createReservation({
         name: name.trim(),
-        phone: phone.trim(),
+        phone: normalizedPhone,
         date,
         time,
         party_size: Number(partySize),
