@@ -1,14 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCustomer } from "@/context/CustomerContext";
 
 const PK_PHONE_REGEX = /^(?:\+92|0)3\d{2}-?\d{7}$/;
 
-export default function CheckoutPage() {
+function CheckoutContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const isPickupQuery = searchParams.get("mode") === "pickup";
+
   const {
     cart,
     needsConfirmation,
@@ -25,7 +28,7 @@ export default function CheckoutPage() {
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [orderMode, setOrderMode] = useState<"now" | "pickup">(
-    scheduledFor || scheduledPickerValue ? "pickup" : "now"
+    isPickupQuery || scheduledFor || scheduledPickerValue ? "pickup" : "now"
   );
   const [validationError, setValidationError] = useState<string | null>(null);
 
@@ -67,21 +70,48 @@ export default function CheckoutPage() {
 
   if (cart.items.length === 0) {
     return (
-      <div className="mx-auto max-w-2xl space-y-3 rounded-2xl border border-zinc-200 bg-white p-10 text-center">
-        <h1 className="text-xl font-bold text-zinc-900">Nothing to Checkout</h1>
+      <div className="mx-auto max-w-2xl space-y-4 rounded-2xl border border-zinc-200 bg-white p-8 text-center">
+        <h1 className="text-xl font-bold text-zinc-900">
+          {orderMode === "pickup"
+            ? "Schedule an Advance Pickup"
+            : "Nothing to Checkout"}
+        </h1>
         <p className="text-xs text-zinc-500">
-          Add items from the Menu or Order Chat first.
+          {orderMode === "pickup"
+            ? "Pick your preferred pickup time below, then choose your dishes from the Menu or Order Chat."
+            : "Add items from the Menu or Order Chat first."}
         </p>
+
+        {orderMode === "pickup" && (
+          <div className="mx-auto max-w-md space-y-2 rounded-xl border border-indigo-200 bg-indigo-50/50 p-4 text-left">
+            <label className="block text-xs font-semibold text-indigo-950">
+              Pickup Date &amp; Time
+            </label>
+            <input
+              type="datetime-local"
+              value={scheduledPickerValue}
+              onChange={(e) => setScheduledPickerValue(e.target.value)}
+              className="w-full rounded-xl border border-indigo-300 bg-white px-3 py-2 text-xs text-zinc-900"
+            />
+            {effectivePickupTime && (
+              <p className="text-xs font-semibold text-indigo-900">
+                Saved Pickup Time:{" "}
+                {new Date(effectivePickupTime).toLocaleString()}
+              </p>
+            )}
+          </div>
+        )}
+
         <div className="flex justify-center gap-3 pt-2">
           <Link
             href="/menu"
-            className="rounded-xl bg-amber-600 px-5 py-2.5 text-xs font-bold text-white"
+            className="rounded-xl bg-amber-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-amber-700"
           >
             Go to Menu
           </Link>
           <Link
             href="/chat"
-            className="rounded-xl border border-zinc-300 px-5 py-2.5 text-xs font-bold text-zinc-800"
+            className="rounded-xl border border-zinc-300 px-5 py-2.5 text-xs font-bold text-zinc-800 hover:bg-zinc-50"
           >
             Go to Chat
           </Link>
@@ -126,7 +156,8 @@ export default function CheckoutPage() {
                 )}
               </div>
               <span className="font-bold text-zinc-900">
-                Rs {(item.line_total ?? item.unit_price * item.qty).toLocaleString()}
+                Rs{" "}
+                {(item.line_total ?? item.unit_price * item.qty).toLocaleString()}
               </span>
             </li>
           ))}
@@ -198,7 +229,9 @@ export default function CheckoutPage() {
           >
             <p>Order Now</p>
             <p className="mt-0.5 text-[11px] font-normal text-zinc-500">
-              {etaMinutes ? `Ready in ~${etaMinutes} mins` : "Immediate kitchen prep"}
+              {etaMinutes
+                ? `Ready in ~${etaMinutes} mins`
+                : "Immediate kitchen prep"}
             </p>
           </button>
 
@@ -269,5 +302,19 @@ export default function CheckoutPage() {
           : `Confirm Order (Rs ${cart.total.toLocaleString()})`}
       </button>
     </form>
+  );
+}
+
+export default function CheckoutPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto max-w-3xl rounded-2xl border border-zinc-200 bg-white p-8 text-center text-sm text-zinc-500">
+          Loading checkout...
+        </div>
+      }
+    >
+      <CheckoutContent />
+    </Suspense>
   );
 }

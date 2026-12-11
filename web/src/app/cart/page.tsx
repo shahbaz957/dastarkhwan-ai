@@ -6,12 +6,16 @@ import { useCustomer } from "@/context/CustomerContext";
 export default function CartPage() {
   const {
     cart,
+    menu,
     etaMinutes,
     people,
     addPerson,
     sendChatMessage,
     chatLoading,
   } = useCustomer();
+
+  const resolveName = (id: string) =>
+    menu.find((m) => m.id === id)?.name || id.replaceAll("_", " ");
 
   // Group items by person_label so editing one person never affects another
   const groupedItems = cart.items.reduce<Record<string, typeof cart.items>>(
@@ -98,13 +102,10 @@ export default function CartPage() {
                   </div>
 
                   {items.map((item, idx) => {
-                    const raw = item as unknown as Record<string, unknown>;
-                    const spice =
-                      typeof raw.spice_level === "string"
-                        ? raw.spice_level
-                        : null;
-                    const notes =
-                      typeof raw.notes === "string" ? raw.notes : null;
+                    const modifierEntries = Object.entries(item.modifiers || {});
+                    const selectionEntries = Object.entries(
+                      item.selections || {}
+                    );
 
                     return (
                       <div
@@ -115,14 +116,27 @@ export default function CartPage() {
                           <p className="text-sm font-bold text-zinc-900">
                             {item.name}
                           </p>
-                          <div className="mt-1 flex flex-wrap gap-2 text-[11px] text-zinc-600">
-                            {spice && (
-                              <span className="rounded bg-amber-100 px-2 py-0.5 font-semibold text-amber-900">
-                                Spice: {spice}
-                              </span>
-                            )}
-                            {notes && <span>{notes}</span>}
-                          </div>
+                          {(modifierEntries.length > 0 ||
+                            selectionEntries.length > 0) && (
+                            <div className="mt-1 flex flex-wrap gap-1.5 text-[11px] text-zinc-600">
+                              {modifierEntries.map(([k, v]) => (
+                                <span
+                                  key={k}
+                                  className="rounded bg-amber-100 px-2 py-0.5 font-semibold text-amber-900"
+                                >
+                                  {k}: {v}
+                                </span>
+                              ))}
+                              {selectionEntries.map(([k, v]) => (
+                                <span
+                                  key={k}
+                                  className="rounded bg-zinc-200 px-2 py-0.5 font-medium text-zinc-800"
+                                >
+                                  {k}: {resolveName(v)}
+                                </span>
+                              ))}
+                            </div>
+                          )}
                         </div>
 
                         <div className="flex items-center justify-between gap-3 sm:justify-end">
@@ -158,7 +172,7 @@ export default function CartPage() {
                             </button>
                           </div>
 
-                          <span className="min-w-[72px] text-right text-xs font-extrabold text-zinc-900">
+                          <span className="min-w-18 text-right text-xs font-extrabold text-zinc-900">
                             Rs{" "}
                             {(
                               item.line_total ?? item.unit_price * item.qty

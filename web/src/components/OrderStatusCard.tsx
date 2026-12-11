@@ -229,7 +229,7 @@ export function OrderStatusCard({ tracked }: { tracked: TrackedOrder }) {
       {order && (order.can_cancel || order.can_change) && !isCancelled && (
         <div className="mt-4 flex flex-wrap gap-2 border-t border-zinc-100 pt-3">
           {order.can_change && (
-            <button type="button" onClick={() => router.push("/")} className="rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50">
+            <button type="button" onClick={() => router.push("/chat")} className="rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50">
               Change via Chat
             </button>
           )}

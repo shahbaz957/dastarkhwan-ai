@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import * as api from "@/lib/api";
 import { useCustomer } from "@/context/CustomerContext";
 import { VoiceButtonSlot } from "@/components/VoiceButtonSlot";
 
@@ -18,10 +19,15 @@ export default function ChatPage() {
     needsConfirmation,
     etaMinutes,
     cart,
+    trackedOrders,
+    updateTrackedOrder,
   } = useCustomer();
 
   const [input, setInput] = useState("");
   const [speaking, setSpeaking] = useState(false);
+  const [voiceRatingNotice, setVoiceRatingNotice] = useState<string | null>(
+    null
+  );
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -38,6 +44,31 @@ export default function ChatPage() {
     const timer = setTimeout(() => setSpeaking(false), 2500);
     return () => clearTimeout(timer);
   }, [lastReplyText, messages]);
+
+  const handleVoiceRating = async (rating: number, tags: string[] = []) => {
+    const targetOrder = trackedOrders[0];
+    if (!targetOrder) {
+      setVoiceRatingNotice(
+        "Place an order first before submitting a voice rating."
+      );
+      return;
+    }
+    try {
+      await api.submitFeedback({
+        order_id: targetOrder.order_id,
+        rating,
+        tags,
+      });
+      updateTrackedOrder(targetOrder.order_id, { feedback_submitted: true });
+      setVoiceRatingNotice(
+        `Thanks! Voice rating (${rating}/5) saved for ${targetOrder.order_id}.`
+      );
+    } catch (err) {
+      setVoiceRatingNotice(
+        err instanceof Error ? err.message : "Could not submit voice rating."
+      );
+    }
+  };
 
   // Tappable clarification / substitution chips based on latest assistant message
   const quickReplies = useMemo(() => {
@@ -65,7 +96,11 @@ export default function ChatPage() {
       txt.includes("instead") ||
       txt.includes("substitute")
     ) {
-      chips.push("Chicken Tikka instead", "Malai Boti instead", "Skip that item");
+      chips.push(
+        "Chicken Tikka instead",
+        "Malai Boti instead",
+        "Skip that item"
+      );
     }
     if (txt.includes("spice") || txt.includes("mirch")) {
       chips.push("Kam mirch (Mild)", "Medium", "Spicy");
@@ -108,7 +143,8 @@ export default function ChatPage() {
               Order Assistant (Urdu / English)
             </h1>
             <p className="text-xs text-zinc-500">
-              Type or tap Voice &mdash; e.g. &ldquo;do chicken biryani, ek spicy&rdquo;
+              Type or tap Voice &mdash; e.g. &ldquo;do chicken biryani, ek
+              spicy&rdquo;
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -134,12 +170,19 @@ export default function ChatPage() {
           </div>
         )}
 
+        {/* Voice Feedback Confirmation Banner */}
+        {voiceRatingNotice && (
+          <div className="border-b border-emerald-200 bg-emerald-50 px-5 py-2 text-xs font-semibold text-emerald-900">
+            {voiceRatingNotice}
+          </div>
+        )}
+
         {/* Messages */}
         <div className="flex-1 space-y-3 overflow-y-auto p-4 sm:p-5">
           {messages.length === 0 && (
             <div className="rounded-2xl border border-dashed border-zinc-300 bg-zinc-50 p-6 text-center text-xs text-zinc-600">
-              Start ordering in Urdu, Roman Urdu, or English &mdash; tap Voice or a
-              suggestion below.
+              Start ordering in Urdu, Roman Urdu, or English &mdash; tap Voice
+              or a suggestion below.
             </div>
           )}
 
@@ -228,6 +271,7 @@ export default function ChatPage() {
             onTranscript={(text, opts) =>
               sendChatMessage(text, "voice", opts)
             }
+            onVoiceRating={handleVoiceRating}
           />
 
           <input
@@ -263,7 +307,8 @@ export default function ChatPage() {
 
           {cart.items.length === 0 ? (
             <p className="rounded-xl bg-zinc-50 p-4 text-xs text-zinc-500">
-              Your cart is empty. Tell the assistant what you&apos;d like to eat!
+              Your cart is empty. Tell the assistant what you&apos;d like to
+              eat!
             </p>
           ) : (
             <ul className="space-y-2">
