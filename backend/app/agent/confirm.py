@@ -1,0 +1,40 @@
+from app.agent.state import DastarkhwanAgentState
+
+def confirm_node(state: DastarkhwanAgentState) -> dict:
+    """
+    Handles confirmation readback and checks if the customer gave a clear affirmative response.
+    A vague 'ji' or neutral response does NOT confirm the order.
+    """
+    user_message = state.get("reply_text", "").strip().lower()
+    cart = state.get("cart", {"items": [], "subtotal": 0, "tax": 0, "total": 0})
+    eta = state.get("eta_minutes", 25)
+
+    # Check for clear yes vs vague 'ji'
+    positive_keywords = ["haan", "yes", "confirm", "theek hai", "sahi hai", "kar dein", "okay", "ok", "bilkul"]
+
+    is_clear_yes = False
+    for kw in positive_keywords:
+        if kw in user_message:
+            is_clear_yes = True
+            break
+
+    # If the message is just 'ji' or 'jee' without other affirmative confirmation, treat as ambiguous/needs clarification
+    if user_message in ("ji", "jee", "hmmm", "achha"):
+        is_clear_yes = False
+
+    if is_clear_yes:
+        # Proceed to order creation/saving
+        return {
+            "needs_confirmation": False,
+            "order_status": "placed",
+            "reply_text": f"Aapka order confirm ho gaya hai! Total Rs {cart.get('total', 0):,} hai, lagbhag {eta} minutes mein tayyar ho jaye ga."
+        }
+    else:
+        # Keep confirmation pending and read back details
+        items_str = ", ".join([f"{i['qty']} {i['name']}" for i in cart.get("items", [])])
+        total = cart.get("total", 0)
+        reply_text = f"Readback: {items_str}. Total is Rs {total:,} including tax, about {eta} minutes. Shall I confirm this order?"
+        return {
+            "needs_confirmation": True,
+            "reply_text": reply_text
+        }
