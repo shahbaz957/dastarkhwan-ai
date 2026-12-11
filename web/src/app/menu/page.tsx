@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useCustomer } from "@/context/CustomerContext";
-import type { MenuItem } from "@/types/customer";
+import type { DealSlot, MenuItem } from "@/types/customer";
 
 function normalizeSearch(str: string): string {
   return str
@@ -14,6 +14,133 @@ function normalizeSearch(str: string): string {
     .replace(/daal/g, "dal")
     .replace(/naan/g, "nan")
     .trim();
+}
+
+function pickDishImage(name: string, category?: string): string {
+  const key = `${name} ${category || ""}`.toLowerCase();
+  if (key.includes("biryani")) return "/images/biryani.jpg";
+  if (key.includes("kebab") || key.includes("bbq") || key.includes("tikka")) {
+    return "/images/kebab.jpg";
+  }
+  if (key.includes("naan") || key.includes("roti") || key.includes("bread")) {
+    return "/images/naan.jpg";
+  }
+  return "/images/karahi.jpg";
+}
+
+function extractUrduSubtitle(item: MenuItem): string | null {
+  const raw = item as unknown as Record<string, unknown>;
+  if (typeof raw.urdu_name === "string" && raw.urdu_name.trim()) {
+    return raw.urdu_name;
+  }
+  if (typeof raw.name_ur === "string" && raw.name_ur.trim()) {
+    return raw.name_ur;
+  }
+  const urduAlias = (item.aliases || []).find((a) => /[\u0600-\u06FF]/.test(a));
+  return urduAlias || null;
+}
+
+interface NormalizedSlotOption {
+  label: string;
+  priceDiff: number;
+}
+
+interface NormalizedSlot {
+  key: string;
+  label: string;
+  options: NormalizedSlotOption[];
+}
+
+function extractSlots(item: MenuItem, allMenu: MenuItem[]): NormalizedSlot[] {
+  const resolveName = (id: string) =>
+    allMenu.find((m) => m.id === id)?.name || id.replaceAll("_", " ");
+
+  if (Array.isArray(item.slots) && item.slots.length > 0) {
+    return (item.slots as DealSlot[]).map((s) => ({
+      key: s.slot_id || s.label,
+      label: s.label || s.slot_id,
+      options: (s.choices || []).map((c) => ({
+        label: resolveName(c.item_id),
+        priceDiff: Number(c.price_delta || 0),
+      })),
+    }));
+  }
+
+  const raw = item as unknown as Record<string, unknown>;
+  const legacy = (raw.deal_slots || raw.slots) as
+    | Record<string, unknown>
+    | undefined;
+  if (!legacy || typeof legacy !== "object" || Array.isArray(legacy)) {
+    return [];
+  }
+
+  return Object.entries(legacy)
+    .filter(([, opts]) => Array.isArray(opts))
+    .map(([slotName, opts]) => ({
+      key: slotName,
+      label: slotName,
+      options: (opts as unknown[]).map((opt) => {
+        if (typeof opt === "string") {
+          return { label: opt, priceDiff: 0 };
+        }
+        const obj = opt as Record<string, unknown>;
+        return {
+          label: String(obj.name || obj.item_id || ""),
+          priceDiff: Number(
+            obj.price_delta || obj.price_diff || obj.extra_price || 0
+          ),
+        };
+      }),
+    }));
+}
+
+function MenuCardPhoto({
+  name,
+  category,
+  soldOut,
+}: {
+  name: string;
+  category?: string;
+  soldOut: boolean;
+}) {
+  const [failed, setFailed] = useState(false);
+  const src = pickDishImage(name, category);
+
+  return (
+    <div className="relative h-44 w-full overflow-hidden bg-linear-to-br from-[#F4DFC8] via-[#EAC6A4] to-[#D99B66]">
+      {!failed ? (
+        <img
+          src={src}
+          alt={name}
+          onError={() => setFailed(true)}
+          className={`h-full w-full object-cover transition-transform duration-300 ${
+            soldOut ? "grayscale opacity-60" : "group-hover:scale-105"
+          }`}
+        />
+      ) : (
+        <div
+          className={`flex h-full w-full flex-col items-center justify-center p-4 text-center ${
+            soldOut ? "grayscale opacity-60" : ""
+          }`}
+        >
+          <span className="font-serif text-2xl font-bold text-[#7C2D12]">
+            {name}
+          </span>
+          {category && (
+            <span className="mt-1 text-[10px] font-bold tracking-widest uppercase text-[#9A3412]/80">
+              {category}
+            </span>
+          )}
+        </div>
+      )}
+
+      {soldOut && (
+        <span className="absolute top-3 left-3 rounded-full bg-white/95 px-3 py-1 text-[10px] font-bold tracking-wider uppercase text-[#6B6258] shadow-xs">
+          Sold Out
+        </span>
+      )}
+    </div>
+  );
 }
 
 export default function MenuPage() {
@@ -36,7 +163,6 @@ export default function MenuPage() {
   const [vegOnly, setVegOnly] = useState(false);
   const [halalOnly, setHalalOnly] = useState(false);
 
-  // Deal / item customization modal state
   const [customizingItem, setCustomizingItem] = useState<MenuItem | null>(null);
   const [qty, setQty] = useState(1);
   const [spice, setSpice] = useState("medium");
@@ -54,15 +180,17 @@ export default function MenuPage() {
     const q = normalizeSearch(search);
     return menu.filter((item) => {
       const raw = item as unknown as Record<string, unknown>;
+      const tags = (item.tags || []).map((t) => t.toLowerCase());
+      const isVeg =
+        Boolean(raw.is_veg || raw.vegetarian) ||
+        tags.some((t) => t === "veg" || t === "vegetarian");
+      const isHalal = raw.is_halal !== false;
+
       if (selectedCategory !== "All" && item.category !== selectedCategory) {
         return false;
       }
-      if (vegOnly && !raw.is_veg && !raw.vegetarian) {
-        return false;
-      }
-      if (halalOnly && raw.is_halal === false) {
-        return false;
-      }
+      if (vegOnly && !isVeg) return false;
+      if (halalOnly && !isHalal) return false;
       if (!q) return true;
 
       const haystack = normalizeSearch(
@@ -72,6 +200,7 @@ export default function MenuPage() {
           raw.name_ur,
           item.category,
           raw.description,
+          ...(item.aliases || []),
         ]
           .filter((v): v is string => typeof v === "string")
           .join(" ")
@@ -81,19 +210,11 @@ export default function MenuPage() {
   }, [menu, search, selectedCategory, vegOnly, halalOnly]);
 
   const openCustomize = (item: MenuItem) => {
-    const raw = item as unknown as Record<string, unknown>;
-    const slots = (raw.deal_slots || raw.slots || {}) as Record<
-      string,
-      unknown
-    >;
+    const slots = extractSlots(item, menu);
     const defaults: Record<string, string> = {};
-    Object.entries(slots).forEach(([slotName, opts]) => {
-      if (Array.isArray(opts) && opts.length > 0) {
-        const first = opts[0];
-        defaults[slotName] =
-          typeof first === "string"
-            ? first
-            : String((first as Record<string, unknown>).name || "");
+    slots.forEach((slot) => {
+      if (slot.options.length > 0) {
+        defaults[slot.key] = slot.options[0].label;
       }
     });
     setSlotChoices(defaults);
@@ -126,63 +247,93 @@ export default function MenuPage() {
     await sendChatMessage(prompt, "text");
   };
 
-  return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      {/* Header & Group Person Selector */}
-      <div className="flex flex-col justify-between gap-4 rounded-2xl border border-zinc-200 bg-white p-5 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-2xl font-bold text-zinc-900">Menu &amp; Deals</h1>
-          <p className="text-xs text-zinc-500">
-            Search in English, Roman Urdu (&ldquo;karhai&rdquo;), or Urdu script.
-          </p>
-        </div>
+  const activeSlots = useMemo(
+    () => (customizingItem ? extractSlots(customizingItem, menu) : []),
+    [customizingItem, menu]
+  );
 
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-semibold text-zinc-600">
-            Ordering for:
-          </span>
-          {people.map((p) => (
+  const totalCartItems = cart.items.reduce((s, i) => s + (i.qty || 1), 0);
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-6 pb-20">
+      {/* Group Ordering Strip */}
+      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#EAE2D6] bg-white px-4 py-2.5 shadow-2xs">
+        <span className="rounded-full bg-[#1C1917] px-3 py-1 text-[10px] font-bold tracking-wider uppercase text-white">
+          Group Ordering
+        </span>
+        <span className="text-xs text-[#6B6258]">Ordering for:</span>
+
+        {people.map((p) => {
+          const isActive = activePerson === p;
+          return (
             <button
               key={p}
               type="button"
-              onClick={() => setActivePerson(activePerson === p ? null : p)}
-              className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                activePerson === p
-                  ? "bg-amber-600 text-white"
-                  : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200"
+              onClick={() => setActivePerson(isActive ? null : p)}
+              className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+                isActive
+                  ? "bg-[#C2410C] text-white"
+                  : "bg-[#F6F2EB] text-[#1C1917] hover:bg-[#EAE2D6]"
               }`}
             >
               {p}
             </button>
-          ))}
-          <button
-            type="button"
-            onClick={() => addPerson()}
-            className="rounded-full border border-dashed border-zinc-400 px-3 py-1 text-xs font-semibold text-zinc-700 hover:border-amber-600"
-          >
-            + Add Person
-          </button>
-        </div>
+          );
+        })}
+
+        <button
+          type="button"
+          onClick={() => addPerson()}
+          className="rounded-full px-3 py-1 text-xs font-bold text-[#C2410C] transition-colors hover:bg-[#FAF2EA]"
+        >
+          + Add Person
+        </button>
       </div>
 
-      {/* Search & Filters */}
-      <div className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-4">
-        <div className="flex flex-col gap-3 sm:flex-row">
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search dishes (e.g. karhai, biryani, seekh kebab, کڑاہی)..."
-            className="flex-1 rounded-xl border border-zinc-300 px-3.5 py-2.5 text-sm text-zinc-900"
-          />
-          <div className="flex flex-wrap items-center gap-2">
+      {/* Editorial Heading */}
+      <div>
+        <p className="text-[11px] font-bold tracking-widest uppercase text-[#C2410C]">
+          Fresh from our kitchen
+        </p>
+        <h1 className="mt-1 font-serif text-3xl font-bold text-[#1C1917] sm:text-4xl">
+          The menu
+        </h1>
+        <p className="mt-1 text-sm text-[#6B6258]">
+          Real flavour, generous portions, and a little something for everyone.
+        </p>
+      </div>
+
+      {/* Search Bar & Toggles */}
+      <div className="space-y-3">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+          <div className="relative flex-1">
+            <svg
+              className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-[#8C8277]"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <circle cx="11" cy="11" r="7" />
+              <path strokeLinecap="round" d="M20 20l-3.5-3.5" />
+            </svg>
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder='Search English, "karhai" or اردو...'
+              className="w-full rounded-full border border-[#EAE2D6] bg-white py-2.5 pr-4 pl-11 text-sm text-[#1C1917] placeholder:text-[#8C8277] focus:border-[#C2410C] focus:outline-none"
+            />
+          </div>
+
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setVegOnly((v) => !v)}
-              className={`rounded-xl border px-3 py-2 text-xs font-semibold ${
+              className={`rounded-full border px-4 py-2 text-xs font-semibold transition-colors ${
                 vegOnly
-                  ? "border-emerald-600 bg-emerald-50 text-emerald-800"
-                  : "border-zinc-300 text-zinc-700"
+                  ? "border-[#0F5132] bg-[#EDF7F0] text-[#0F5132]"
+                  : "border-[#EAE2D6] bg-white text-[#6B6258] hover:border-[#C2410C]"
               }`}
             >
               Veg Only
@@ -190,10 +341,10 @@ export default function MenuPage() {
             <button
               type="button"
               onClick={() => setHalalOnly((h) => !h)}
-              className={`rounded-xl border px-3 py-2 text-xs font-semibold ${
+              className={`rounded-full border px-4 py-2 text-xs font-semibold transition-colors ${
                 halalOnly
-                  ? "border-emerald-600 bg-emerald-50 text-emerald-800"
-                  : "border-zinc-300 text-zinc-700"
+                  ? "border-[#0F5132] bg-[#EDF7F0] text-[#0F5132]"
+                  : "border-[#EAE2D6] bg-white text-[#6B6258] hover:border-[#C2410C]"
               }`}
             >
               Halal
@@ -201,16 +352,17 @@ export default function MenuPage() {
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
+        {/* Category Pills */}
+        <div className="flex flex-wrap gap-2">
           {categories.map((cat) => (
             <button
               key={cat}
               type="button"
               onClick={() => setSelectedCategory(cat)}
-              className={`rounded-xl px-3 py-1.5 text-xs font-semibold ${
+              className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
                 selectedCategory === cat
-                  ? "bg-zinc-900 text-white"
-                  : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200"
+                  ? "bg-[#C2410C] text-white shadow-2xs"
+                  : "border border-[#EAE2D6] bg-white text-[#6B6258] hover:border-[#C2410C] hover:text-[#1C1917]"
               }`}
             >
               {cat}
@@ -221,176 +373,168 @@ export default function MenuPage() {
 
       {/* Menu Grid */}
       {menuLoading ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3, 4, 5, 6].map((n) => (
             <div
               key={n}
-              className="h-44 animate-pulse rounded-2xl border border-zinc-200 bg-white p-5"
+              className="h-80 animate-pulse rounded-3xl border border-[#EAE2D6] bg-white"
             />
           ))}
         </div>
       ) : menuError ? (
-        <div className="rounded-2xl border border-red-200 bg-red-50 p-8 text-center">
+        <div className="rounded-3xl border border-red-200 bg-red-50 p-8 text-center">
           <p className="text-sm font-bold text-red-800">
             Unable to load menu: {menuError}
           </p>
           <button
             type="button"
             onClick={refreshMenu}
-            className="mt-3 rounded-xl bg-red-600 px-5 py-2 text-xs font-bold text-white hover:bg-red-700"
+            className="mt-3 rounded-full bg-red-600 px-5 py-2 text-xs font-bold text-white hover:bg-red-700"
           >
             Retry
           </button>
         </div>
       ) : filteredMenu.length === 0 ? (
-        <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center text-sm text-zinc-600">
+        <div className="rounded-3xl border border-[#EAE2D6] bg-white p-10 text-center text-sm text-[#6B6258]">
           No dishes matched &ldquo;{search}&rdquo;. Try clearing filters or ask
           our{" "}
-          <Link href="/chat" className="font-bold text-amber-700 underline">
+          <Link href="/chat" className="font-bold text-[#C2410C] underline">
             Order Chat Assistant
           </Link>
           .
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {filteredMenu.map((item) => {
             const raw = item as unknown as Record<string, unknown>;
             const soldOut = item.available === false;
-            const urduName =
-              typeof raw.urdu_name === "string"
-                ? raw.urdu_name
-                : typeof raw.name_ur === "string"
-                ? raw.name_ur
-                : null;
+            const urduName = extractUrduSubtitle(item);
             const prepTime =
-              typeof raw.prep_time_minutes === "number"
-                ? raw.prep_time_minutes
+              typeof item.prep_time_minutes === "number"
+                ? item.prep_time_minutes
                 : null;
-            const allergens = Array.isArray(raw.allergens)
-              ? (raw.allergens as string[])
+            const allergens = Array.isArray(item.allergens)
+              ? item.allergens
               : [];
             const isDeal =
+              item.type === "deal" ||
+              Boolean(item.slots?.length) ||
               Boolean(raw.is_deal) ||
               Boolean(raw.deal_slots) ||
               item.name.toLowerCase().includes("deal");
 
             return (
-              <div
+              <article
                 key={item.id}
-                className={`flex flex-col justify-between rounded-2xl border p-5 transition ${
+                className={`group flex flex-col overflow-hidden rounded-3xl border bg-white transition-all ${
                   soldOut
-                    ? "border-zinc-200 bg-zinc-100 opacity-65"
-                    : "border-zinc-200 bg-white shadow-xs"
+                    ? "border-[#EAE2D6] opacity-75"
+                    : "border-[#EAE2D6] shadow-2xs hover:border-[#D6C6B2] hover:shadow-sm"
                 }`}
               >
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <span className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
+                <MenuCardPhoto
+                  name={item.name}
+                  category={item.category}
+                  soldOut={soldOut}
+                />
+
+                <div className="flex flex-1 flex-col justify-between p-5">
+                  <div>
+                    <div className="flex items-center justify-between text-[11px] font-semibold text-[#8C8277]">
+                      <span className="tracking-wider uppercase">
                         {item.category}
                       </span>
-                      <h2 className="text-base font-bold text-zinc-900">
-                        {item.name}
-                      </h2>
-                      {urduName && (
-                        <p className="text-xs font-medium text-zinc-600">
-                          {urduName}
-                        </p>
+                      {prepTime !== null && <span>{prepTime} min</span>}
+                    </div>
+
+                    <h2 className="mt-1 font-serif text-lg font-bold text-[#1C1917]">
+                      {item.name}
+                    </h2>
+
+                    {urduName && (
+                      <p className="mt-0.5 text-sm text-[#6B6258]">
+                        {urduName}
+                      </p>
+                    )}
+
+                    <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                      {raw.is_halal !== false && (
+                        <span className="rounded-full bg-[#EDF7F0] px-2.5 py-0.5 text-[10px] font-semibold text-[#0F5132]">
+                          100% Halal
+                        </span>
+                      )}
+                      {allergens.length > 0 && (
+                        <span className="rounded-full bg-[#FAF2EA] px-2.5 py-0.5 text-[10px] font-semibold text-[#9A3412]">
+                          Allergy: {allergens.join(", ")}
+                        </span>
                       )}
                     </div>
-                    <span className="rounded-lg bg-amber-50 px-2.5 py-1 text-xs font-extrabold text-amber-900">
+                  </div>
+
+                  <div className="mt-5 flex items-center justify-between gap-2 border-t border-[#F2ECE3] pt-3.5">
+                    <span className="text-base font-extrabold tabular-nums text-[#1C1917]">
                       Rs {item.price.toLocaleString()}
                     </span>
+
+                    <div className="flex items-center gap-1.5">
+                      {!soldOut && !isDeal && (
+                        <button
+                          type="button"
+                          onClick={() => openCustomize(item)}
+                          className="rounded-full border border-[#EAE2D6] px-3 py-1.5 text-[11px] font-semibold text-[#6B6258] transition-colors hover:border-[#C2410C] hover:text-[#1C1917]"
+                        >
+                          Options
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={soldOut || chatLoading}
+                        onClick={() =>
+                          isDeal ? openCustomize(item) : handleQuickAdd(item)
+                        }
+                        className={`rounded-full px-4 py-1.5 text-xs font-bold transition-colors ${
+                          soldOut
+                            ? "cursor-not-allowed bg-[#F6F2EB] text-[#8C8277]"
+                            : "bg-[#C2410C] text-white hover:bg-[#9A3412] disabled:opacity-50"
+                        }`}
+                      >
+                        {soldOut
+                          ? "Sold Out"
+                          : isDeal
+                          ? "Customize Deal"
+                          : "Add to Cart"}
+                      </button>
+                    </div>
                   </div>
-
-                  {typeof raw.description === "string" && (
-                    <p className="mt-2 text-xs text-zinc-600">
-                      {raw.description}
-                    </p>
-                  )}
-
-                  <div className="mt-3 flex flex-wrap gap-1.5">
-                    {prepTime !== null && (
-                      <span className="rounded-md bg-zinc-100 px-2 py-0.5 text-[11px] text-zinc-600">
-                        ~{prepTime} mins
-                      </span>
-                    )}
-                    {Boolean(raw.is_veg || raw.vegetarian) && (
-                      <span className="rounded-md bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
-                        Veg
-                      </span>
-                    )}
-                    {raw.is_halal !== false && (
-                      <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
-                        Halal
-                      </span>
-                    )}
-                    {soldOut && (
-                      <span className="rounded-md bg-red-100 px-2 py-0.5 text-[11px] font-bold text-red-700">
-                        Sold Out
-                      </span>
-                    )}
-                  </div>
-
-                  {allergens.length > 0 && (
-                    <p className="mt-2 rounded-lg bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-900">
-                      Allergy warning: {allergens.join(", ")}
-                    </p>
-                  )}
                 </div>
-
-                <div className="mt-4 flex gap-2">
-                  <button
-                    type="button"
-                    disabled={soldOut || chatLoading}
-                    onClick={() =>
-                      isDeal ? openCustomize(item) : handleQuickAdd(item)
-                    }
-                    className="flex-1 rounded-xl bg-amber-600 py-2 text-xs font-bold text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:bg-zinc-300 disabled:text-zinc-600"
-                  >
-                    {soldOut
-                      ? "Sold Out"
-                      : isDeal
-                      ? "Customize Deal"
-                      : "Add to Cart"}
-                  </button>
-                  {!soldOut && !isDeal && (
-                    <button
-                      type="button"
-                      onClick={() => openCustomize(item)}
-                      className="rounded-xl border border-zinc-300 px-3 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50"
-                    >
-                      Options
-                    </button>
-                  )}
-                </div>
-              </div>
+              </article>
             );
           })}
         </div>
       )}
 
-      {/* Bottom Sticky Cart Bar */}
+      {/* Floating Dark Cart Bar */}
       {cart.items.length > 0 && (
-        <div className="sticky bottom-4 z-20 flex items-center justify-between rounded-2xl bg-zinc-900 px-5 py-3.5 text-white shadow-lg">
-          <div>
-            <p className="text-xs text-zinc-300">
-              {cart.items.reduce((s, i) => s + (i.qty || 1), 0)} item(s) in cart
-            </p>
-            <p className="text-sm font-extrabold">
-              Total: Rs {cart.total.toLocaleString()}
-            </p>
+        <div className="fixed right-4 bottom-5 left-4 z-20 mx-auto flex max-w-md items-center justify-between gap-4 rounded-full bg-[#1C1917] px-5 py-3 text-white shadow-xl">
+          <div className="flex items-center gap-3">
+            <span className="text-xs text-[#D6CFC7]">
+              {totalCartItems} {totalCartItems === 1 ? "item" : "items"}
+            </span>
+            <span className="text-sm font-extrabold tabular-nums">
+              Rs {cart.total.toLocaleString()}
+            </span>
           </div>
-          <div className="flex gap-2">
+
+          <div className="flex items-center gap-2">
             <Link
               href="/chat"
-              className="rounded-xl border border-zinc-600 px-3.5 py-2 text-xs font-semibold hover:bg-zinc-800"
+              className="rounded-full border border-white/20 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/10"
             >
               Chat
             </Link>
             <Link
               href="/checkout"
-              className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-extrabold text-zinc-950 hover:bg-amber-400"
+              className="rounded-full bg-[#C2410C] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#9A3412]"
             >
               Checkout &rarr;
             </Link>
@@ -398,124 +542,127 @@ export default function MenuPage() {
         </div>
       )}
 
-      {/* Customize Modal */}
+      {/* Deal / Item Customize Modal */}
       {customizingItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1917]/55 p-4 backdrop-blur-xs">
           <form
             onSubmit={handleCustomSubmit}
-            className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 shadow-xl"
+            className="max-h-[90vh] w-full max-w-md space-y-5 overflow-y-auto rounded-3xl border border-[#EAE2D6] bg-white p-6 shadow-2xl"
           >
-            <div className="flex items-start justify-between">
+            <div className="flex items-start justify-between gap-3">
               <div>
-                <h3 className="text-lg font-bold text-zinc-900">
+                <p className="text-[10px] font-bold tracking-widest uppercase text-[#C2410C]">
+                  Customize
+                </p>
+                <h3 className="font-serif text-xl font-bold text-[#1C1917]">
                   {customizingItem.name}
                 </h3>
-                <p className="text-xs text-zinc-500">
+                <p className="text-xs text-[#6B6258]">
                   Base price: Rs {customizingItem.price.toLocaleString()}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setCustomizingItem(null)}
-                className="rounded-lg px-2 py-1 text-sm font-bold text-zinc-500 hover:bg-zinc-100"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F6F2EB] text-sm font-bold text-[#6B6258] hover:bg-[#EAE2D6]"
               >
                 &times;
               </button>
             </div>
 
-            {(() => {
-              const raw = customizingItem as unknown as Record<string, unknown>;
-              const slots = (raw.deal_slots || raw.slots || {}) as Record<
-                string,
-                unknown
-              >;
-              return Object.entries(slots).map(([slotName, opts]) => {
-                if (!Array.isArray(opts)) return null;
-                return (
-                  <div key={slotName} className="space-y-1.5">
-                    <label className="block text-xs font-bold capitalize text-zinc-800">
-                      {slotName}
-                    </label>
-                    <div className="space-y-1.5">
-                      {opts.map((opt, idx) => {
-                        const optObj =
-                          typeof opt === "string"
-                            ? { name: opt, extra: 0 }
-                            : (opt as Record<string, unknown>);
-                        const label = String(optObj.name || "");
-                        const extra = Number(
-                          optObj.price_diff || optObj.extra_price || 0
-                        );
-                        return (
-                          <label
-                            key={`${slotName}_${idx}`}
-                            className="flex cursor-pointer items-center justify-between rounded-xl border border-zinc-200 px-3 py-2 text-xs hover:bg-zinc-50"
-                          >
-                            <span className="flex items-center gap-2 font-medium text-zinc-900">
-                              <input
-                                type="radio"
-                                name={slotName}
-                                checked={slotChoices[slotName] === label}
-                                onChange={() =>
-                                  setSlotChoices((prev) => ({
-                                    ...prev,
-                                    [slotName]: label,
-                                  }))
-                                }
-                              />
-                              {label}
-                            </span>
-                            {extra > 0 && (
-                              <span className="font-semibold text-amber-700">
-                                +Rs {extra}
-                              </span>
-                            )}
-                          </label>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              });
-            })()}
+            {customizingItem.allergens?.length > 0 && (
+              <div className="rounded-2xl bg-[#FAF2EA] px-3.5 py-2.5 text-xs font-semibold text-[#9A3412]">
+                Allergy notice: Contains {customizingItem.allergens.join(", ")}
+              </div>
+            )}
 
-            <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-zinc-800">
+            {activeSlots.map((slot) => (
+              <div key={slot.key} className="space-y-2">
+                <label className="block text-xs font-bold capitalize text-[#1C1917]">
+                  {slot.label}
+                </label>
+                <div className="space-y-1.5">
+                  {slot.options.map((opt, idx) => {
+                    const checked = slotChoices[slot.key] === opt.label;
+                    return (
+                      <label
+                        key={`${slot.key}_${idx}`}
+                        className={`flex cursor-pointer items-center justify-between rounded-2xl border px-3.5 py-2.5 text-xs transition-colors ${
+                          checked
+                            ? "border-[#C2410C] bg-[#FAF2EA]/60"
+                            : "border-[#EAE2D6] hover:bg-[#FAF7F2]"
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5 font-medium text-[#1C1917]">
+                          <input
+                            type="radio"
+                            name={slot.key}
+                            checked={checked}
+                            onChange={() =>
+                              setSlotChoices((prev) => ({
+                                ...prev,
+                                [slot.key]: opt.label,
+                              }))
+                            }
+                            className="accent-[#C2410C]"
+                          />
+                          {opt.label}
+                        </span>
+                        {opt.priceDiff > 0 && (
+                          <span className="rounded-full bg-[#FAF2EA] px-2 py-0.5 text-[11px] font-bold text-[#C2410C]">
+                            +Rs {opt.priceDiff}
+                          </span>
+                        )}
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+
+            <div className="space-y-2">
+              <label className="block text-xs font-bold text-[#1C1917]">
                 Spice Level
               </label>
               <div className="grid grid-cols-3 gap-2">
-                {["mild", "medium", "spicy"].map((lvl) => (
+                {[
+                  { id: "mild", label: "Mild (Kam Mirch)" },
+                  { id: "medium", label: "Medium" },
+                  { id: "spicy", label: "Spicy" },
+                ].map((lvl) => (
                   <button
-                    key={lvl}
+                    key={lvl.id}
                     type="button"
-                    onClick={() => setSpice(lvl)}
-                    className={`rounded-xl border py-2 text-xs font-semibold capitalize ${
-                      spice === lvl
-                        ? "border-amber-600 bg-amber-50 text-amber-900"
-                        : "border-zinc-200 text-zinc-700"
+                    onClick={() => setSpice(lvl.id)}
+                    className={`rounded-2xl border py-2 text-xs font-semibold transition-colors ${
+                      spice === lvl.id
+                        ? "border-[#C2410C] bg-[#FAF2EA] text-[#9A3412]"
+                        : "border-[#EAE2D6] text-[#6B6258] hover:bg-[#FAF7F2]"
                     }`}
                   >
-                    {lvl === "mild" ? "Mild (Kam Mirch)" : lvl}
+                    {lvl.label}
                   </button>
                 ))}
               </div>
             </div>
 
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-zinc-800">Quantity</span>
+            <div className="flex items-center justify-between rounded-2xl bg-[#FAF7F2] px-4 py-3">
+              <span className="text-xs font-bold text-[#1C1917]">Quantity</span>
               <div className="flex items-center gap-3">
                 <button
                   type="button"
                   onClick={() => setQty((q) => Math.max(1, q - 1))}
-                  className="h-8 w-8 rounded-lg border border-zinc-300 font-bold"
+                  className="h-8 w-8 rounded-full border border-[#EAE2D6] bg-white font-bold text-[#1C1917] hover:bg-[#F6F2EB]"
                 >
                   -
                 </button>
-                <span className="text-sm font-bold">{qty}</span>
+                <span className="w-5 text-center text-sm font-bold tabular-nums">
+                  {qty}
+                </span>
                 <button
                   type="button"
                   onClick={() => setQty((q) => q + 1)}
-                  className="h-8 w-8 rounded-lg border border-zinc-300 font-bold"
+                  className="h-8 w-8 rounded-full border border-[#EAE2D6] bg-white font-bold text-[#1C1917] hover:bg-[#F6F2EB]"
                 >
                   +
                 </button>
@@ -524,7 +671,7 @@ export default function MenuPage() {
 
             <button
               type="submit"
-              className="w-full rounded-xl bg-amber-600 py-3 text-sm font-bold text-white hover:bg-amber-700"
+              className="w-full rounded-full bg-[#C2410C] py-3 text-sm font-bold text-white shadow-xs transition-colors hover:bg-[#9A3412]"
             >
               Add to Order
             </button>

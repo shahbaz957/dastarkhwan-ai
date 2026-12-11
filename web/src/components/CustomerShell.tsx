@@ -15,10 +15,14 @@ function CustomerShellInner({ children }: { children: React.ReactNode }) {
 
   return (
     <CustomerProvider>
-      <Navbar />
-      <SessionBanner />
-      <main className="mx-auto max-w-6xl px-4 py-6">{children}</main>
-      <CartDrawer />
+      <div className="min-h-screen bg-[#FAF7F2] text-[#1C1917]">
+        <Navbar />
+        <SessionBanner />
+        <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+          {children}
+        </main>
+        <CartDrawer />
+      </div>
     </CustomerProvider>
   );
 }
@@ -27,8 +31,8 @@ export function CustomerShell({ children }: { children: React.ReactNode }) {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-zinc-50">
-          <div className="h-16 border-b border-zinc-200 bg-white" />
+        <div className="min-h-screen bg-[#FAF7F2]">
+          <div className="h-16 border-b border-[#EAE2D6] bg-white" />
         </div>
       }
     >

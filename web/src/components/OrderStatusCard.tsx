@@ -9,7 +9,13 @@ import { FeedbackForm } from "./FeedbackForm";
 
 const TERMINAL = new Set(["picked_up", "completed", "cancelled", "no_show"]);
 const IMMEDIATE_STEPS = ["placed", "accepted", "preparing", "ready", "completed"];
-const PICKUP_STEPS = ["scheduled", "due_soon", "preparing", "ready_for_pickup", "picked_up"];
+const PICKUP_STEPS = [
+  "scheduled",
+  "due_soon",
+  "preparing",
+  "ready_for_pickup",
+  "picked_up",
+];
 
 const fmt = (s: string) =>
   s.replaceAll("_", " ").replace(/\b\w/g, (c) => c.toUpperCase());
@@ -62,7 +68,10 @@ export function OrderStatusCard({ tracked }: { tracked: TrackedOrder }) {
   const scheduled = order?.scheduled_for || tracked.scheduled_for;
   const pickupCode = order?.pickup_code || tracked.pickup_code;
   const eta = order?.eta_minutes ?? tracked.eta_minutes;
-  const isPickup = Boolean(scheduled) || order?.order_type === "pickup" || tracked.order_type === "pickup";
+  const isPickup =
+    Boolean(scheduled) ||
+    order?.order_type === "pickup" ||
+    tracked.order_type === "pickup";
   const isReady = status === "ready" || status === "ready_for_pickup";
   const isCancelled = status === "cancelled" || status === "no_show";
 
@@ -83,12 +92,19 @@ export function OrderStatusCard({ tracked }: { tracked: TrackedOrder }) {
       const res = await api.cancelOrder(tracked.order_id);
       setOrder((prev) =>
         prev
-          ? { ...prev, status: res.status, can_cancel: res.can_cancel, can_change: res.can_change }
+          ? {
+              ...prev,
+              status: res.status,
+              can_cancel: res.can_cancel,
+              can_change: res.can_change,
+            }
           : prev
       );
       updateTrackedOrder(tracked.order_id, { status: res.status });
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Could not cancel order.");
+      setActionError(
+        err instanceof Error ? err.message : "Could not cancel order."
+      );
     } finally {
       setCancelling(false);
     }
@@ -99,151 +115,280 @@ export function OrderStatusCard({ tracked }: { tracked: TrackedOrder }) {
 
   if (loading && !order) {
     return (
-      <div className="rounded-2xl border border-zinc-200 bg-white p-5">
-        <div className="h-5 w-44 animate-pulse rounded bg-zinc-200" />
-        <div className="mt-3 h-20 animate-pulse rounded-xl bg-zinc-100" />
+      <div className="rounded-3xl border border-[#EAE2D6] bg-white p-6">
+        <div className="h-5 w-44 animate-pulse rounded bg-[#EAE2D6]" />
+        <div className="mt-4 h-24 animate-pulse rounded-2xl bg-[#F6F2EB]" />
       </div>
     );
   }
 
   return (
-    <article
-      className={`rounded-2xl border bg-white p-5 shadow-xs ${
-        isReady
-          ? "border-emerald-500 ring-2 ring-emerald-200"
-          : isCancelled
-          ? "border-red-200 bg-red-50/20"
-          : "border-zinc-200"
-      }`}
-    >
-      {isReady && (
-        <div className="mb-4 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white">
-          {isPickup
-            ? "Ready for Pickup! Show your pickup code at the counter."
-            : "Your order is Ready!"}
-        </div>
-      )}
-
-      {isPickupNear && (
-        <div className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-950">
-          Reminder: Scheduled pickup ({new Date(scheduled!).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}) is coming up soon!
-        </div>
-      )}
-
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="font-mono text-base font-bold text-zinc-900">{tracked.order_id}</h3>
-            <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
-              isReady ? "bg-emerald-100 text-emerald-800" : isCancelled ? "bg-red-100 text-red-800" : "bg-amber-100 text-amber-900"
-            }`}>
-              {fmt(status)}
-            </span>
-            {isPickup && (
-              <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-semibold text-indigo-800">
-                Advance Pickup
-              </span>
-            )}
+    <article className="space-y-4">
+      {/* Top Status & ETA Banner */}
+      <div
+        className={`rounded-3xl border p-6 shadow-sm ${
+          isReady
+            ? "border-[#0F5132] bg-white ring-2 ring-[#0F5132]/15"
+            : isCancelled
+            ? "border-[#F3D1D1] bg-[#FDF2F2]"
+            : "border-[#EAE2D6] bg-white"
+        }`}
+      >
+        {isReady && (
+          <div className="mb-4 rounded-2xl bg-[#0F5132] px-4 py-3 text-sm font-semibold text-white">
+            {isPickup
+              ? "Ready for Pickup! Show your pickup code at the counter."
+              : "Your order is Ready!"}
           </div>
-          {updatedAt && !TERMINAL.has(status) && (
-            <p className="mt-1 text-[11px] text-zinc-400">Live polling (3s) • {updatedAt}</p>
-          )}
-        </div>
+        )}
 
-        <div className="flex flex-wrap items-center gap-2">
-          {pickupCode && (
-            <div className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-center">
-              <span className="block text-[10px] font-semibold uppercase text-indigo-700">Pickup Code</span>
-              <span className="font-mono text-lg font-extrabold tracking-widest text-indigo-950">{pickupCode}</span>
-            </div>
-          )}
-          {eta !== null && !isReady && !isCancelled && (
-            <div className={`rounded-xl border px-3 py-1.5 text-right ${
-              eta >= 35 ? "border-orange-200 bg-orange-50 text-orange-900" : "border-zinc-200 bg-zinc-50 text-zinc-900"
-            }`}>
-              <span className="block text-[10px] font-semibold uppercase opacity-75">
-                {eta >= 35 ? "Busy Kitchen" : "Est. ETA"}
+        {isPickupNear && (
+          <div className="mb-4 rounded-2xl border border-[#F5D0A9] bg-[#FFF8EF] px-4 py-2.5 text-xs font-semibold text-[#9A3412]">
+            Reminder: Scheduled pickup (
+            {new Date(scheduled!).toLocaleTimeString([], {
+              hour: "2-digit",
+              minute: "2-digit",
+            })}
+            ) is coming up soon!
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1.5">
+            <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#6B6258]">
+              Order {tracked.order_id}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${
+                  isCancelled
+                    ? "bg-white text-[#B91C1C]"
+                    : "bg-[#EDF7F0] text-[#0F5132]"
+                }`}
+              >
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    isCancelled ? "bg-[#B91C1C]" : "bg-[#0F5132]"
+                  }`}
+                />
+                {fmt(status)}
               </span>
-              <span className="text-sm font-bold">~{eta} mins</span>
+
+              {isPickup && (
+                <span className="rounded-full bg-[#FAF2EA] px-3 py-1 text-xs font-semibold text-[#C2410C]">
+                  Advance Pickup
+                </span>
+              )}
+
+              {updatedAt && !TERMINAL.has(status) && (
+                <span className="text-xs font-medium text-[#0F5132]">
+                  Live polling (3s) · {updatedAt}
+                </span>
+              )}
+            </div>
+
+            <p className="text-xs text-[#6B6258]">
+              {isCancelled
+                ? "Your cancellation is confirmed. No payment was taken."
+                : scheduled
+                ? `Scheduled pickup: ${new Date(scheduled).toLocaleString()}`
+                : "Thanks, your order is confirmed."}
+            </p>
+          </div>
+
+          {eta !== null && !isReady && !isCancelled && (
+            <div className="min-w-44 rounded-2xl bg-[#F6F2EB] px-6 py-4 text-center">
+              <span className="block text-[10px] font-bold tracking-wider uppercase text-[#6B6258]">
+                {eta >= 35 ? "Busy Kitchen · Est. ETA" : "Est. ETA"}
+              </span>
+              <span className="mt-0.5 block text-2xl font-extrabold text-[#0F5132]">
+                ~{eta} mins
+              </span>
             </div>
           )}
         </div>
       </div>
 
-      {scheduled && (
-        <div className="mt-3 rounded-xl bg-zinc-50 px-3.5 py-2 text-xs text-zinc-700">
-          <span className="font-semibold">Scheduled Pickup:</span> {new Date(scheduled).toLocaleString()}
-        </div>
-      )}
-
+      {/* 5-Step Progress Card */}
       {!isCancelled && (
-        <div className="mt-4 grid grid-cols-5 gap-1.5">
-          {steps.map((step, i) => (
-            <div key={step} className="space-y-1">
-              <div className={`h-2 rounded-full ${stepIdx >= i ? "bg-emerald-500" : "bg-zinc-200"}`} />
-              <p className={`truncate text-center text-[10px] font-medium ${stepIdx >= i ? "text-zinc-900" : "text-zinc-400"}`}>
-                {fmt(step)}
-              </p>
-            </div>
-          ))}
-        </div>
-      )}
+        <div className="rounded-3xl border border-[#EAE2D6] bg-white p-6 shadow-sm">
+          <h3 className="font-serif text-lg font-bold text-[#1C1917]">
+            The good stuff is happening
+          </h3>
 
-      {error && (
-        <div className="mt-3 flex justify-between rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-          <span>{error}</span>
-          <button type="button" onClick={fetchStatus} className="font-semibold underline">Retry</button>
-        </div>
-      )}
-
-      {order && order.items?.length > 0 && (
-        <div className="mt-4 space-y-2 border-t border-zinc-100 pt-3">
-          {order.items.map((item, idx) => (
-            <div key={`${item.item_id}-${idx}`} className="flex justify-between text-xs text-zinc-700">
-              <div>
-                <span className="font-semibold text-zinc-900">{item.qty} × {item.name}</span>
-                {item.person_label && (
-                  <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
-                    {item.person_label}
-                  </span>
-                )}
-                {Object.keys(item.selections || {}).length > 0 && (
-                  <p className="text-[11px] text-zinc-500">
-                    {Object.entries(item.selections).map(([k, v]) => `${k}: ${resolveName(v)}`).join(" • ")}
+          <div className="mt-5 grid grid-cols-5 gap-2">
+            {steps.map((step, i) => {
+              const reached = stepIdx >= i;
+              return (
+                <div key={step} className="flex flex-col items-center">
+                  <div className="flex w-full items-center">
+                    <div
+                      className={`h-0.5 flex-1 ${
+                        i === 0
+                          ? "bg-transparent"
+                          : reached
+                          ? "bg-[#0F5132]"
+                          : "bg-[#EAE2D6]"
+                      }`}
+                    />
+                    <div
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                        reached
+                          ? "bg-[#0F5132] text-white"
+                          : "bg-[#F6F2EB] text-[#8C8277]"
+                      }`}
+                    >
+                      {reached ? "✓" : `0${i + 1}`}
+                    </div>
+                    <div
+                      className={`h-0.5 flex-1 ${
+                        i === steps.length - 1
+                          ? "bg-transparent"
+                          : stepIdx > i
+                          ? "bg-[#0F5132]"
+                          : "bg-[#EAE2D6]"
+                      }`}
+                    />
+                  </div>
+                  <p
+                    className={`mt-2 text-center text-[11px] font-semibold ${
+                      reached ? "text-[#0F5132]" : "text-[#8C8277]"
+                    }`}
+                  >
+                    {fmt(step)}
                   </p>
-                )}
-              </div>
-              <span className="font-semibold text-zinc-900">Rs {item.line_total.toLocaleString()}</span>
-            </div>
-          ))}
-          <div className="space-y-0.5 border-t border-zinc-100 pt-2 text-xs">
-            <div className="flex justify-between text-zinc-500"><span>Subtotal</span><span>Rs {order.subtotal.toLocaleString()}</span></div>
-            <div className="flex justify-between text-zinc-500"><span>Tax</span><span>Rs {order.tax.toLocaleString()}</span></div>
-            <div className="flex justify-between text-sm font-bold text-zinc-900"><span>Total</span><span>Rs {order.total.toLocaleString()}</span></div>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
 
-      {actionError && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{actionError}</p>}
-
-      {order && (order.can_cancel || order.can_change) && !isCancelled && (
-        <div className="mt-4 flex flex-wrap gap-2 border-t border-zinc-100 pt-3">
-          {order.can_change && (
-            <button type="button" onClick={() => router.push("/chat")} className="rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50">
-              Change via Chat
-            </button>
-          )}
-          {order.can_cancel && (
-            <button type="button" disabled={cancelling} onClick={handleCancel} className="rounded-xl border border-red-300 bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50">
-              {cancelling ? "Cancelling..." : "Cancel Order"}
-            </button>
-          )}
+      {error && (
+        <div className="flex items-center justify-between rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={fetchStatus}
+            className="font-bold underline"
+          >
+            Retry
+          </button>
         </div>
       )}
 
-      {(isReady || status === "picked_up" || status === "completed") && (
-        <div className="mt-4 border-t border-zinc-100 pt-4">
-          <FeedbackForm orderId={tracked.order_id} alreadySubmitted={tracked.feedback_submitted} />
+      {/* Receipt Card */}
+      {order && order.items?.length > 0 && (
+        <div className="rounded-3xl border border-[#EAE2D6] bg-white p-6 shadow-sm">
+          <div className="flex items-center justify-between border-b border-[#EAE2D6] pb-3">
+            <h3 className="font-serif text-xl font-bold text-[#1C1917]">
+              Your receipt
+            </h3>
+            <span className="rounded-full bg-[#FAF2EA] px-3 py-1 text-[10px] font-bold tracking-wider uppercase text-[#C2410C]">
+              {isPickup ? "Advance Pickup" : "Pickup · Today"}
+            </span>
+          </div>
+
+          <div className="divide-y divide-[#EAE2D6]">
+            {order.items.map((item, idx) => (
+              <div
+                key={`${item.item_id}-${idx}`}
+                className="flex justify-between py-3 text-sm"
+              >
+                <div>
+                  <span className="font-medium text-[#1C1917]">
+                    {item.qty} &times; {item.name}
+                  </span>
+                  {item.person_label && (
+                    <span className="ml-2 rounded-full bg-[#FAF2EA] px-2 py-0.5 text-[10px] font-semibold text-[#C2410C]">
+                      {item.person_label}
+                    </span>
+                  )}
+                  {Object.keys(item.selections || {}).length > 0 && (
+                    <p className="mt-0.5 text-xs text-[#6B6258]">
+                      {Object.entries(item.selections)
+                        .map(([k, v]) => `${k}: ${resolveName(v)}`)
+                        .join(" · ")}
+                    </p>
+                  )}
+                </div>
+                <span className="font-semibold tabular-nums text-[#1C1917]">
+                  Rs {item.line_total.toLocaleString()}
+                </span>
+              </div>
+            ))}
+          </div>
+
+          <div className="space-y-1.5 border-t border-[#EAE2D6] pt-3 text-sm">
+            <div className="flex justify-between text-[#6B6258]">
+              <span>Subtotal</span>
+              <span className="tabular-nums">
+                Rs {order.subtotal.toLocaleString()}
+              </span>
+            </div>
+            <div className="flex justify-between text-[#6B6258]">
+              <span>Tax</span>
+              <span className="tabular-nums">
+                Rs {order.tax.toLocaleString()}
+              </span>
+            </div>
+            <div className="flex items-baseline justify-between pt-2">
+              <span className="text-base font-bold text-[#1C1917]">Total</span>
+              <span className="text-xl font-extrabold tabular-nums text-[#C2410C]">
+                Rs {order.total.toLocaleString()}
+              </span>
+            </div>
+          </div>
+
+          {pickupCode && (
+            <div className="mt-5 flex items-center justify-between rounded-2xl bg-[#F6F2EB] px-5 py-3.5">
+              <span className="text-[11px] font-bold tracking-widest uppercase text-[#6B6258]">
+                Pickup Code
+              </span>
+              <span className="font-mono text-lg font-extrabold tracking-widest text-[#C2410C]">
+                {pickupCode}
+              </span>
+            </div>
+          )}
+
+          {actionError && (
+            <p className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-xs text-red-700">
+              {actionError}
+            </p>
+          )}
+
+          {(order.can_cancel || order.can_change) && !isCancelled && (
+            <div className="mt-5 flex flex-wrap gap-2.5 border-t border-[#EAE2D6] pt-4">
+              {order.can_change && (
+                <button
+                  type="button"
+                  onClick={() => router.push("/chat")}
+                  className="rounded-full border border-[#EAE2D6] bg-white px-4 py-2 text-xs font-semibold text-[#1C1917] hover:bg-[#FAF7F2]"
+                >
+                  Change via Chat
+                </button>
+              )}
+              {order.can_cancel && (
+                <button
+                  type="button"
+                  disabled={cancelling}
+                  onClick={handleCancel}
+                  className="rounded-full border border-[#F3D1D1] bg-[#FDF2F2] px-4 py-2 text-xs font-semibold text-[#B91C1C] hover:bg-red-100 disabled:opacity-50"
+                >
+                  {cancelling ? "Cancelling..." : "Cancel Order"}
+                </button>
+              )}
+            </div>
+          )}
+
+          {(isReady || status === "picked_up" || status === "completed") && (
+            <div className="mt-5 border-t border-[#EAE2D6] pt-5">
+              <FeedbackForm
+                orderId={tracked.order_id}
+                alreadySubmitted={tracked.feedback_submitted}
+              />
+            </div>
+          )}
         </div>
       )}
     </article>
