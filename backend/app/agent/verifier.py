@@ -15,7 +15,7 @@ def verifier_node(state: DastarkhwanAgentState, db: Session) -> dict:
     validation = validate_cart(cart, menu_items)
 
     # Check allergies if stored in state (e.g. peanuts, milk)
-    allergies = state.get("allergies", [])
+    allergies = {str(value).lower() for value in state.get("allergies", [])}
     mismatches = validation.get("mismatches", [])
 
     for item in cart.get("items", []):
@@ -23,7 +23,7 @@ def verifier_node(state: DastarkhwanAgentState, db: Session) -> dict:
         m_item = menu_items.get(item_id)
         if m_item and m_item.get("allergens"):
             for allergen in m_item["allergens"]:
-                if allergen in allergies:
+                if str(allergen).lower() in allergies:
                     mismatches.append(f"Allergy alert: {m_item['name']} contains {allergen}.")
                     validation["passed"] = False
 

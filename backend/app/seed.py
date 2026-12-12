@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import app.models  # Register every model before create_all, including inventory tables.
 from app.db import SessionLocal, engine, Base
 from app.models import MenuItemModel, IngredientModel, RecipeModel, InventoryAlertModel, OrderModel, OrderItemModel, ReservationModel, SessionModel, AgentTraceModel, PurchaseOrderModel, HandoffModel, FeedbackModel
 

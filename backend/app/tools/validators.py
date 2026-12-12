@@ -6,7 +6,7 @@ def validate_cart(cart: dict, menu_items_dict: dict) -> dict:
     - Required modifiers (spice_level, deal slots)
     - Allergy checks (blocking allergen warnings or returning flags)
     - Max quantity per item <= 20
-    - Max cart total <= 50,000 PKR (flags if exceeded)
+    - Max cart total <= 50,000 PKR
     """
     errors = []
     warnings = []
@@ -14,7 +14,7 @@ def validate_cart(cart: dict, menu_items_dict: dict) -> dict:
     total = cart.get("total", 0)
 
     if total > 50000:
-        warnings.append("Cart total exceeds Rs. 50,000; flagged for staff review.")
+        errors.append("Cart total exceeds Rs. 50,000; staff confirmation is required.")
 
     for item in items:
         item_id = item.get("item_id")
@@ -59,5 +59,19 @@ def validate_phone(phone: str) -> bool:
     if not phone:
         return False
     # Pakistani mobile pattern: optional +92 or 0 followed by 3xx and 7 digits
-    pattern = r"^(\+92|0)?3[0-9]{2}-?[0-9]{7}$"
+    pattern = r"^(\+92|0)?3[0-9]{2}[- ]?[0-9]{7}$"
     return bool(re.match(pattern, phone.strip()))
+
+
+def mask_phone(phone: str | None) -> str | None:
+    """Return a masked Pakistani phone number suitable for order/admin records."""
+    if not phone or not validate_phone(phone):
+        return None
+    digits = re.sub(r"\D", "", phone)
+    if digits.startswith("92"):
+        local = "0" + digits[2:]
+    elif digits.startswith("0"):
+        local = digits
+    else:
+        local = "0" + digits
+    return f"{local[:4]}-***-{local[-4:]}"

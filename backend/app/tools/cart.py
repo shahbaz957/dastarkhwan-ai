@@ -1,33 +1,95 @@
-from app.tools.validators import validate_cart
+from __future__ import annotations
+
+from copy import deepcopy
 from math import ceil
+from typing import Any
 
-def add_to_cart(cart: dict, item_id: str, name: str, unit_price: int, qty: int = 1, modifiers: dict = None, selections: dict = None, person_label: str = None, menu_items_dict: dict = None) -> dict:
-    """
-    Adds an item to the cart, calculates line totals, subtotal, tax (5%), and total.
-    Ensures person_label is carried on the line item and runs validators.
-    """
-    if modifiers is None:
-        modifiers = {}
-    if selections is None:
-        selections = {}
+from app.tools.validators import validate_cart
 
-    items = cart.get("items", [])
 
-    # Check if identical item with same modifiers and selections already exists
-    found = False
-    for existing in items:
-        if (existing.get("item_id") == item_id and
-            existing.get("modifiers") == modifiers and
-            existing.get("selections") == selections and
-            existing.get("person_label") == person_label):
-            existing["qty"] += qty
-            existing["line_total"] = existing["qty"] * existing["unit_price"]
-            found = True
-            break
+def _validated_candidate(
+    original: dict[str, Any],
+    candidate: dict[str, Any],
+    *,
+    menu_items_dict: dict[str, dict[str, Any]] | None,
+    allergies: list[str] | None,
+) -> dict[str, Any]:
+    if not menu_items_dict:
+        return candidate
+    validation = validate_cart(candidate, menu_items_dict)
+    for line in candidate.get("items", []):
+        menu_item = menu_items_dict.get(line.get("item_id"), {})
+        unsafe = {str(value).lower() for value in menu_item.get("allergens") or []} & {
+            str(value).lower() for value in allergies or []
+        }
+        if unsafe:
+            validation["passed"] = False
+            message = (
+                f"Allergy alert: {line.get('name', line.get('item_id'))} contains "
+                f"{', '.join(sorted(unsafe))}."
+            )
+            validation["mismatches"].append(message)
+            validation["errors"].append(message)
+    candidate["evaluation"] = validation
+    if validation["passed"]:
+        return candidate
+    rejected = deepcopy(original)
+    rejected["evaluation"] = validation
+    return rejected
 
-    if not found:
-        line_total = qty * unit_price
-        new_line = {
+
+def add_to_cart(
+    cart: dict,
+    item_id: str,
+    name: str,
+    unit_price: int,
+    qty: int = 1,
+    modifiers: dict | None = None,
+    selections: dict | None = None,
+    person_label: str | None = None,
+    menu_items_dict: dict | None = None,
+    allergies: list[str] | None = None,
+) -> dict:
+    """Add a configured line only after quantity, slot, total, and allergy checks."""
+    modifiers = modifiers or {}
+    selections = selections or {}
+    candidate = deepcopy(cart)
+    candidate.pop("evaluation", None)
+    if qty <= 0:
+        candidate["evaluation"] = {
+            "passed": False,
+            "errors": ["Quantity must be greater than zero."],
+            "warnings": [],
+            "mismatches": ["invalid_quantity"],
+        }
+        return candidate
+
+    menu_item = (menu_items_dict or {}).get(item_id)
+    if menu_items_dict is not None and menu_item is None:
+        candidate["evaluation"] = {
+            "passed": False,
+            "errors": [f"Unknown menu item: {item_id}"],
+            "warnings": [],
+            "mismatches": [f"unknown_item:{item_id}"],
+        }
+        return candidate
+
+    # Prefer the menu's authoritative fields when this tool is used directly.
+    if menu_item:
+        name = menu_item.get("name", name)
+        unit_price = menu_item.get("price", unit_price)
+    items = candidate.get("items", [])
+    existing = next((line for line in items if (
+        line.get("item_id") == item_id
+        and line.get("modifiers") == modifiers
+        and line.get("selections") == selections
+        and line.get("person_label") == person_label
+    )), None)
+    if existing:
+        existing["qty"] = existing.get("qty", 0) + qty
+        existing["line_total"] = existing["qty"] * existing["unit_price"]
+    else:
+        items.append({
             "item_id": item_id,
             "name": name,
             "qty": qty,
@@ -35,37 +97,37 @@ def add_to_cart(cart: dict, item_id: str, name: str, unit_price: int, qty: int =
             "selections": selections,
             "person_label": person_label,
             "unit_price": unit_price,
-            "line_total": line_total
-        }
-        items.append(new_line)
+            "line_total": qty * unit_price,
+        })
+    candidate["items"] = items
+    _recalculate_totals(candidate)
+    return _validated_candidate(cart, candidate, menu_items_dict=menu_items_dict, allergies=allergies)
 
-    cart["items"] = items
-    _recalculate_totals(cart)
 
-    # Validate cart
-    if menu_items_dict:
-        validation = validate_cart(cart, menu_items_dict)
-        cart["evaluation"] = validation
-
-    return cart
-
-def update_cart(cart: dict, item_index: int = None, item_id: str = None, qty: int = None, modifiers: dict = None, selections: dict = None, remove: bool = False, menu_items_dict: dict = None, person_label: str = None) -> dict:
-    """
-    Updates or removes an item in the cart by index or item_id.
-    """
-    items = cart.get("items", [])
-
+def update_cart(
+    cart: dict,
+    item_index: int | None = None,
+    item_id: str | None = None,
+    qty: int | None = None,
+    modifiers: dict | None = None,
+    selections: dict | None = None,
+    remove: bool = False,
+    menu_items_dict: dict | None = None,
+    person_label: str | None = None,
+    allergies: list[str] | None = None,
+) -> dict:
+    """Update or remove one unambiguous cart line, then validate the result."""
+    candidate = deepcopy(cart)
+    candidate.pop("evaluation", None)
+    items = candidate.get("items", [])
     target_idx = item_index
     if target_idx is None and item_id is not None:
-        matches = []
-        for idx, item in enumerate(items):
-            if item.get("item_id") == item_id and (person_label is None or item.get("person_label") == person_label):
-                matches.append(idx)
+        matches = [idx for idx, item in enumerate(items) if (
+            item.get("item_id") == item_id
+            and (person_label is None or item.get("person_label") == person_label)
+        )]
         if len(matches) == 1:
             target_idx = matches[0]
-        elif len(matches) > 1:
-            target_idx = None
-
     if target_idx is not None and 0 <= target_idx < len(items):
         if remove or (qty is not None and qty <= 0):
             items.pop(target_idx)
@@ -78,20 +140,14 @@ def update_cart(cart: dict, item_index: int = None, item_id: str = None, qty: in
             if selections is not None:
                 item["selections"] = selections
             item["line_total"] = item["qty"] * item["unit_price"]
+    candidate["items"] = items
+    _recalculate_totals(candidate)
+    return _validated_candidate(cart, candidate, menu_items_dict=menu_items_dict, allergies=allergies)
 
-    cart["items"] = items
-    _recalculate_totals(cart)
 
-    if menu_items_dict:
-        validation = validate_cart(cart, menu_items_dict)
-        cart["evaluation"] = validation
-
-    return cart
-
-def _recalculate_totals(cart: dict):
+def _recalculate_totals(cart: dict) -> None:
     subtotal = sum(item.get("line_total", 0) for item in cart.get("items", []))
-    tax = ceil(subtotal * 0.05) # 5% tax placeholder
-    total = subtotal + tax
+    tax = ceil(subtotal * 0.05)
     cart["subtotal"] = subtotal
     cart["tax"] = tax
-    cart["total"] = total
+    cart["total"] = subtotal + tax

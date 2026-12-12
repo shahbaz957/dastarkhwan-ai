@@ -45,6 +45,13 @@ def order_node(state: DastarkhwanAgentState, db: Session) -> dict:
         for term, allergen in allergy_terms.items():
             if term in msg_lower and allergen not in allergies:
                 allergies.append(allergen)
+    readback_notes = []
+    if allergies:
+        readback_notes.append("Allergy noted: " + ", ".join(allergies) + ".")
+    phone = (state.get("customer") or {}).get("phone")
+    if phone:
+        readback_notes.append(f"I have your phone as {phone}.")
+    readback_suffix = (" " + " ".join(readback_notes)) if readback_notes else ""
 
     # Handle 'do' ambiguity if user says "deal do" or similar, or treat 'do' as 2 if followed by item
     qty = 1
@@ -61,7 +68,7 @@ def order_node(state: DastarkhwanAgentState, db: Session) -> dict:
 
     # Search menu for matching items mentioned in message
     menu_items_list = db.query(MenuItemModel).all()
-    menu_dict = {m.id: {"id": m.id, "name": m.name, "price": m.price, "type": m.type, "modifiers": m.modifiers, "slots": m.slots, "prep_time_minutes": m.prep_time_minutes} for m in menu_items_list}
+    menu_dict = {m.id: {"id": m.id, "name": m.name, "price": m.price, "type": m.type, "modifiers": m.modifiers, "slots": m.slots, "allergens": m.allergens or [], "prep_time_minutes": m.prep_time_minutes} for m in menu_items_list}
 
     # Scope group-order edits to the explicitly named person.
     person_match = re.search(r"\bperson\s*(\d+)\b", msg_lower)
@@ -77,11 +84,11 @@ def order_node(state: DastarkhwanAgentState, db: Session) -> dict:
         if target is not None:
             modifiers = dict(cart["items"][target].get("modifiers") or {})
             modifiers["mayo"] = "no_mayo"
-            cart = update_cart(cart, item_index=target, modifiers=modifiers, menu_items_dict=menu_dict)
+            cart = update_cart(cart, item_index=target, modifiers=modifiers, menu_items_dict=menu_dict, allergies=allergies)
             cart = calculate_total(cart, db)
             eta = estimate_eta(cart.get("items", []), db)
             return {"cart": cart, "needs_confirmation": True, "eta_minutes": eta,
-                    "reply_text": f"Updated {person_label}'s line to no mayo. Total is Rs {cart['total']:,}, about {eta} minutes. Shall I confirm?"}
+                    "reply_text": f"Updated {person_label}'s line to no mayo. Total is Rs {cart['total']:,}, about {eta} minutes.{readback_suffix} Shall I confirm?"}
         return {"cart": cart, "needs_confirmation": False,
                 "reply_text": f"Which {person_label} item should I change to no mayo?"}
 
@@ -173,8 +180,14 @@ def order_node(state: DastarkhwanAgentState, db: Session) -> dict:
             if not row.available:
                 return {"reply_text": f"Maazrat, {row.name} is waqt sold out hai. Kya aap koi aur dish dekhna chahein ge?",
                         "cart": updated, "needs_confirmation": False, "sold_out_item_id": row.id}
-            if any(allergen in allergies for allergen in (row.allergens or [])):
-                continue
+            unsafe_allergens = {str(value).lower() for value in row.allergens or []} & {
+                str(value).lower() for value in allergies
+            }
+            if unsafe_allergens:
+                return {"reply_text": f"I can’t add {row.name} because it contains an allergen you mentioned.",
+                        "cart": cart, "needs_confirmation": False, "sold_out_item_id": row.id,
+                        "substitution_reason": "allergy", "pending_item": row.name,
+                        "allergies": allergies}
             modifiers = {}
             if "mild" in context or "kam mirch" in context or "zyada spicy nahi" in context or "not spicy" in context:
                 modifiers["spice_level"] = "mild"
@@ -198,12 +211,25 @@ def order_node(state: DastarkhwanAgentState, db: Session) -> dict:
             updated = add_to_cart(updated, row.id, row.name, row.price, qty=item_qty,
                                   modifiers=modifiers, selections=selections,
                                   person_label=f"Person {person.group(1)}" if person else None,
-                                  menu_items_dict=menu_dict)
+                                  menu_items_dict=menu_dict, allergies=allergies)
+            tool_eval = updated.get("evaluation", {})
+            if tool_eval and tool_eval.get("passed") is not True:
+                errors = tool_eval.get("errors", [])
+                limited = any("exceeds" in error.lower() or "50,000" in error for error in errors)
+                allergy_error = any("allergy alert" in error.lower() for error in errors)
+                return {"cart": cart, "needs_confirmation": False,
+                        "handoff": limited, "handoff_reason": "cart_limit" if limited else None,
+                        "sold_out_item_id": row.id if allergy_error else None,
+                        "substitution_reason": "allergy" if allergy_error else None,
+                        "pending_item": row.name if allergy_error else None,
+                        "reply_text": ("This order needs staff confirmation because it exceeds an ordering limit."
+                                       if limited else "I can't add this item because it contains an allergen you mentioned."
+                                       if allergy_error else "A required choice is missing. Please clarify it before I add this item.")}
         updated = calculate_total(updated, db)
         eta = estimate_eta(updated.get("items", []), db)
         readback = ", ".join(f"{line['qty']} {line['name']}" for line in updated.get("items", []))
         return {"cart": updated, "needs_confirmation": bool(updated.get("items")), "eta_minutes": eta,
-                "reply_text": f"Added {readback}. Total is Rs {updated.get('total', 0):,} including tax, about {eta} minutes. Shall I confirm this order?"}
+                "reply_text": f"Added {readback}. Total is Rs {updated.get('total', 0):,} including tax, about {eta} minutes.{readback_suffix} Shall I confirm this order?"}
 
     if cart.get("items") and pickup_request:
         hour_match = re.search(r"\b(\d{1,2})(?::(\d{2}))?\s*(?:baje|o'clock)?\b", msg_lower)
@@ -239,7 +265,7 @@ def order_node(state: DastarkhwanAgentState, db: Session) -> dict:
             return {"cart": calculate_total(cart, db), "order_type": "pickup", "scheduled_for": scheduled_for,
                     "pickup_code": pickup_code, "start_preparing_at": start_preparing_at,
                     "eta_minutes": eta, "needs_confirmation": bool(cart.get("items")),
-                    "reply_text": f"Pickup read-back: {scheduled_items}. Pickup {scheduled_dt.strftime('%A, %B %d at %I:%M %p')}, code {pickup_code}. Total Rs {cart.get('total', 0):,}; preparation starts around {start_preparing_at[11:16]}. Shall I confirm?"}
+                    "reply_text": f"Pickup read-back: {scheduled_items}. Pickup {scheduled_dt.strftime('%A, %B %d at %I:%M %p')}, code {pickup_code}. Total Rs {cart.get('total', 0):,}; preparation starts around {start_preparing_at[11:16]}.{readback_suffix} Shall I confirm?"}
 
     if qty > 20:
         return {"reply_text": "This quantity is above the self-service limit. I am asking staff to confirm it.",
@@ -265,7 +291,9 @@ def order_node(state: DastarkhwanAgentState, db: Session) -> dict:
         if not matched_item.available:
             sold_out_item_id = matched_item.id
             reply_text = f"Maazrat, {matched_item.name} is waqt sold out hai. Kya aap koi aur dish dekhna chahein ge?"
-        elif any(allergen in allergies for allergen in (matched_item.allergens or [])):
+        elif {str(value).lower() for value in matched_item.allergens or []} & {
+            str(value).lower() for value in allergies
+        }:
             reply_text = (
                 f"I can't add {matched_item.name} because it contains an allergen you mentioned. "
                 "Please choose a different item."
@@ -275,7 +303,9 @@ def order_node(state: DastarkhwanAgentState, db: Session) -> dict:
                 "cart": cart,
                 "needs_confirmation": False,
                 "eta_minutes": estimate_eta(cart.get("items", []), db) if cart.get("items") else None,
-                "sold_out_item_id": None,
+                "sold_out_item_id": matched_item.id,
+                "substitution_reason": "allergy",
+                "pending_item": matched_item.name,
                 "allergies": allergies,
                 "evaluation": {
                     "passed": False,
@@ -315,13 +345,13 @@ def order_node(state: DastarkhwanAgentState, db: Session) -> dict:
                 cart = add_to_cart(
                     cart, matched_item.id, matched_item.name, matched_item.price,
                     qty=qty - 1, modifiers={}, selections=selections,
-                    person_label=None, menu_items_dict=menu_dict,
+                    person_label=None, menu_items_dict=menu_dict, allergies=allergies,
                 )
                 spicy_modifiers = {**modifiers, "spice_level": "spicy"}
                 cart = add_to_cart(
                     cart, matched_item.id, matched_item.name, matched_item.price,
                     qty=1, modifiers=spicy_modifiers, selections=selections,
-                    person_label=None, menu_items_dict=menu_dict,
+                    person_label=None, menu_items_dict=menu_dict, allergies=allergies,
                 )
             else:
                 person_label = f"Person {person_match.group(1)}" if person_match else None
@@ -334,8 +364,22 @@ def order_node(state: DastarkhwanAgentState, db: Session) -> dict:
                     modifiers=modifiers,
                     selections=selections,
                     person_label=person_label,
-                    menu_items_dict=menu_dict
+                    menu_items_dict=menu_dict,
+                    allergies=allergies,
                 )
+            tool_eval = cart.get("evaluation", {})
+            if tool_eval and tool_eval.get("passed") is not True:
+                errors = tool_eval.get("errors", [])
+                limited = any("exceeds" in error.lower() or "50,000" in error for error in errors)
+                allergy_error = any("allergy alert" in error.lower() for error in errors)
+                return {"cart": state.get("cart", cart), "needs_confirmation": False,
+                        "handoff": limited, "handoff_reason": "cart_limit" if limited else None,
+                        "sold_out_item_id": matched_item.id if allergy_error else None,
+                        "substitution_reason": "allergy" if allergy_error else None,
+                        "pending_item": matched_item.name if allergy_error else None,
+                        "reply_text": ("This order needs staff confirmation because it exceeds an ordering limit."
+                                       if limited else "I can't add this item because it contains an allergen you mentioned."
+                                       if allergy_error else "A required choice is missing. Please clarify it before I add this item.")}
             cart = calculate_total(cart, db)
 
             eta = estimate_eta(cart.get("items", []), db)
@@ -347,7 +391,7 @@ def order_node(state: DastarkhwanAgentState, db: Session) -> dict:
                 )
                 for i in cart.get("items", [])
             ])
-            reply_text = f"Added {names_qty_str}. Total is Rs {cart['total']:,} including tax, about {eta} minutes. Shall I confirm this order?"
+            reply_text = f"Added {names_qty_str}. Total is Rs {cart['total']:,} including tax, about {eta} minutes.{readback_suffix} Shall I confirm this order?"
             needs_confirmation = True
     else:
         if any(term in msg_lower for term in ("karahi", "karhai", "کڑاہی")) and not any(
@@ -413,7 +457,7 @@ def order_node(state: DastarkhwanAgentState, db: Session) -> dict:
             return {"cart": cart, "order_type": "pickup", "scheduled_for": scheduled_for,
                     "pickup_code": code, "start_preparing_at": prep_at,
                     "eta_minutes": eta, "needs_confirmation": True,
-                    "reply_text": f"Pickup read-back: {items_readback}. Pickup {scheduled_dt.strftime('%A, %B %d at %I:%M %p')}, code {code}. Total Rs {cart.get('total', 0):,}, about {eta} minutes. Shall I confirm?"}
+                    "reply_text": f"Pickup read-back: {items_readback}. Pickup {scheduled_dt.strftime('%A, %B %d at %I:%M %p')}, code {code}. Total Rs {cart.get('total', 0):,}, about {eta} minutes.{readback_suffix} Shall I confirm?"}
 
     return {
         "reply_text": reply_text,

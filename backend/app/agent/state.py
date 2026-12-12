@@ -1,52 +1,119 @@
-from typing import TypedDict, Optional, List, Dict, Any
+from __future__ import annotations
+
+from typing import Any, TypedDict
+
 
 class CartItemState(TypedDict, total=False):
     item_id: str
-    name: str
     qty: int
-    modifiers: Dict[str, Any]
-    selections: Dict[str, Any]
-    person_label: Optional[str]
+    modifiers: dict[str, Any]
+    selections: dict[str, Any]
+    name: str
+    person_label: str | None
     unit_price: int
     line_total: int
 
-class CartState(TypedDict, total=False):
-    items: List[CartItemState]
-    subtotal: int
-    tax: int
-    total: int
 
-class EvaluationState(TypedDict, total=False):
+class CustomerState(TypedDict):
+    name: str | None
+    phone: str | None
+
+
+class VerificationState(TypedDict):
     passed: bool
-    mismatches: List[str]
+    mismatches: list[str]
 
-class DastarkhwanAgentState(TypedDict, total=False):
+
+class CoreAgentState(TypedDict):
+    """Core state shape assigned in team-docs/Abdullah_Agent_Backend.md."""
+
     session_id: str
-    channel: str
-    intent: str
-    messages: List[Any]
-    transcript: List[Dict[str, Any]]
-    reply_text: str
-    cart: CartState
-    needs_confirmation: bool
-    order_id: Optional[str]
-    order_status: Optional[str]
-    handoff: bool
-    handoff_reason: Optional[str]
-    allergies: List[str]
-    interrupted: bool
+    messages: list[Any]
+    cart: list[CartItemState]
+    customer: CustomerState
+    allergies: list[str]
+    intent: str | None
     clarification_count: int
-    pending_item: Optional[str]
-    analytics_data: Dict[str, Any]
-    reservation_id: Optional[str]
-    sold_out_item_id: Optional[str]
-    substitution_options: List[Dict[str, Any]]
+    needs_confirmation: bool
+    verification: VerificationState
+    handoff_reason: str | None
+
+
+class DastarkhwanAgentState(CoreAgentState, total=False):
+    """Role-doc state plus fields required by its explicitly scoped modules.
+
+    `cart` remains the role-doc list of line items. `cart_totals` carries the
+    derived amount fields internally; HTTP cart payloads are adapted separately.
+    """
+
+    channel: str
+    reply_text: str
+    cart_totals: dict[str, int]
+    needs_confirmation: bool
+    order_id: str | None
+    order_status: str | None
+    handoff: bool
+    interrupted: bool
+    pending_item: str | None
+    analytics_data: dict[str, Any]
+    reservation_id: str | None
+    status_action: str | None
+    last_order_id: str | None
+    sold_out_item_id: str | None
+    substitution_reason: str | None
+    substitution_options: list[dict[str, Any]]
     order_type: str
-    eta_minutes: Optional[int]
-    scheduled_for: Optional[str]
-    pickup_code: Optional[str]
-    start_preparing_at: Optional[str]
+    eta_minutes: int | None
+    scheduled_for: str | None
+    pickup_code: str | None
+    start_preparing_at: str | None
     recovered_session: bool
     reconnect_event: bool
     recovery_verification_pending: bool
-    evaluation: EvaluationState
+
+
+def state_for_node(state: dict[str, Any]) -> dict[str, Any]:
+    """Expose the established cart/evaluation aliases to existing node tools."""
+    adapted = dict(state)
+    cart = adapted.get("cart", [])
+    if isinstance(cart, dict):  # migrate checkpoints written before the core schema
+        cart_payload = cart
+        adapted["cart"] = list(cart_payload.get("items", []))
+        adapted["cart_totals"] = {
+            key: int(cart_payload.get(key, 0) or 0)
+            for key in ("subtotal", "tax", "total")
+        }
+    else:
+        totals = adapted.get("cart_totals") or {}
+        cart_payload = {
+            "items": list(cart or []),
+            "subtotal": int(totals.get("subtotal", 0) or 0),
+            "tax": int(totals.get("tax", 0) or 0),
+            "total": int(totals.get("total", 0) or 0),
+        }
+    adapted["cart"] = cart_payload
+    adapted["evaluation"] = adapted.get(
+        "verification", adapted.get("evaluation", {"passed": False, "mismatches": []})
+    )
+    # Old checkpoints used `transcript`; migrate that history into `messages`.
+    if not adapted.get("messages") and adapted.get("transcript"):
+        adapted["messages"] = adapted["transcript"]
+    return adapted
+
+
+def canonicalize_update(update: dict[str, Any]) -> dict[str, Any]:
+    """Store node results in the role-doc state names without changing APIs."""
+    result = dict(update)
+    cart = result.get("cart")
+    if isinstance(cart, dict):
+        result["cart"] = list(cart.get("items", []))
+        result["cart_totals"] = {
+            key: int(cart.get(key, 0) or 0)
+            for key in ("subtotal", "tax", "total")
+        }
+    verification = result.pop("evaluation", None)
+    if verification is not None:
+        result["verification"] = verification
+    if "transcript" in result:
+        result["messages"] = result.pop("transcript")
+    return result

@@ -4,7 +4,8 @@ from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.orm import Session
-from app.db import get_db, ensure_order_schedule_schema
+from app.db import Base, engine, get_db, ensure_order_schedule_schema
+import app.models
 from app.models import MenuItemModel
 from app.agent.graph import build_graph, postgres_checkpointer
 from app.ops.inventory import refresh_expiry_alerts
@@ -20,6 +21,7 @@ from app.routers.analytics import router as analytics_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    Base.metadata.create_all(bind=engine)
     ensure_order_schedule_schema()
     with postgres_checkpointer() as checkpointer:
         app.state.agent_graph = build_graph(checkpointer)

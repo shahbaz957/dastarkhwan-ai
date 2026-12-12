@@ -23,7 +23,8 @@ def substitute_item(sold_out_item_id: str, db: Session, allergies: list = None) 
     for c in candidates:
         # Check allergy safety
         c_allergens = c.allergens or []
-        if any(a in allergies for a in c_allergens):
+        blocked_allergens = {str(a).lower() for a in allergies}
+        if any(str(a).lower() in blocked_allergens for a in c_allergens):
             continue
 
         # Calculate price difference

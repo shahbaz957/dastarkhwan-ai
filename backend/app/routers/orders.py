@@ -18,7 +18,7 @@ class ConfirmRequest(BaseModel):
 
 
 def _failed_confirmation(state: dict[str, Any]) -> dict[str, Any]:
-    evaluation = state.get("evaluation") or {"passed": False, "mismatches": ["verification_missing"]}
+    evaluation = state.get("verification", state.get("evaluation")) or {"passed": False, "mismatches": ["verification_missing"]}
     return {
         "order_id": None,
         "status": "rejected",
@@ -46,12 +46,14 @@ def confirm_order(
     config = graph_config(payload.session_id)
     snapshot = graph.get_state(config)
     state = snapshot.values or {}
-    evaluation = state.get("evaluation") or {}
+    evaluation = state.get("verification", state.get("evaluation")) or {}
+    state_cart = state.get("cart") or []
+    cart_items = state_cart.get("items", []) if isinstance(state_cart, dict) else state_cart
     if (
         not state.get("needs_confirmation")
         or state.get("recovery_verification_pending")
         or evaluation.get("passed") is not True
-        or not (state.get("cart") or {}).get("items")
+        or not cart_items
     ):
         return _failed_confirmation(state)
 

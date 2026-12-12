@@ -26,6 +26,23 @@ def _response_from_graph(result: dict[str, Any], session_id: str) -> dict[str, A
     if interrupt_events:
         interrupt_payload = getattr(interrupt_events[0], "value", None)
 
+    cart_state = result.get("cart")
+    if isinstance(cart_state, list):
+        totals = result.get("cart_totals") or {}
+        cart_response = {
+            "items": cart_state,
+            "subtotal": totals.get("subtotal", 0),
+            "tax": totals.get("tax", 0),
+            "total": totals.get("total", 0),
+        }
+    else:
+        cart_response = cart_state or {"items": [], "subtotal": 0, "tax": 0, "total": 0}
+    verification = result.get("verification", result.get("evaluation")) or {
+        "passed": not cart_response["items"], "mismatches": []
+    }
+    if not cart_response["items"] and not verification.get("mismatches"):
+        verification = {**verification, "passed": True}
+
     return {
         "session_id": session_id,
         "reply_text": (
@@ -34,7 +51,7 @@ def _response_from_graph(result: dict[str, Any], session_id: str) -> dict[str, A
             if interrupt_payload
             else result.get("reply_text", "")
         ),
-        "cart": result.get("cart") or {"items": [], "subtotal": 0, "tax": 0, "total": 0},
+        "cart": cart_response,
         "needs_confirmation": bool(result.get("needs_confirmation", False)),
         "order_id": result.get("order_id"),
         "order_status": result.get("order_status"),
@@ -45,7 +62,7 @@ def _response_from_graph(result: dict[str, Any], session_id: str) -> dict[str, A
         "eta_minutes": result.get("eta_minutes"),
         "scheduled_for": result.get("scheduled_for"),
         "recovered_session": bool(result.get("recovered_session", False)),
-        "evaluation": result.get("evaluation") or {"passed": True, "mismatches": []},
+        "evaluation": verification,
     }
 
 
