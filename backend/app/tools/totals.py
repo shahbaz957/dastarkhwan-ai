@@ -1,5 +1,6 @@
 from sqlalchemy.orm import Session
 from app.models import MenuItemModel
+from math import ceil
 
 def calculate_total(cart: dict, db: Session) -> dict:
     """
@@ -38,7 +39,7 @@ def calculate_total(cart: dict, db: Session) -> dict:
             item["line_total"] = unit_price * qty
             subtotal += item["line_total"]
 
-    tax = int(subtotal * 0.05)
+    tax = ceil(subtotal * 0.05)
     total = subtotal + tax
 
     cart["subtotal"] = subtotal

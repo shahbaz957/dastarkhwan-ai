@@ -36,6 +36,9 @@ class DastarkhwanAgentState(TypedDict, total=False):
     allergies: List[str]
     interrupted: bool
     clarification_count: int
+    pending_item: Optional[str]
+    analytics_data: Dict[str, Any]
+    reservation_id: Optional[str]
     sold_out_item_id: Optional[str]
     substitution_options: List[Dict[str, Any]]
     order_type: str

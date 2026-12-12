@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 import json
 from uuid import uuid4
+from app.ops.inventory import _block_dishes
 import re
 
 def order_node(state: DastarkhwanAgentState, db: Session) -> dict:
@@ -20,6 +21,8 @@ def order_node(state: DastarkhwanAgentState, db: Session) -> dict:
     """
     user_message = state.get("reply_text", "")
     msg_lower = user_message.lower()
+    pickup_request = bool(re.search(r"\b(pickup|pick up)\b", msg_lower) and
+                          re.search(r"\b(kal|tomorrow|parson|raat|shaam|today|aaj)\b", msg_lower))
     cart = state.get("cart", {"items": [], "subtotal": 0, "tax": 0, "total": 0})
     session_id = state.get("session_id", "demo-session-1")
 
@@ -45,7 +48,9 @@ def order_node(state: DastarkhwanAgentState, db: Session) -> dict:
 
     # Handle 'do' ambiguity if user says "deal do" or similar, or treat 'do' as 2 if followed by item
     qty = 1
-    if "deal" not in msg_lower:
+    if pickup_request:
+        qty = 1
+    elif "deal" not in msg_lower:
         quantity_match = re.search(r"\b(\d+)\b", msg_lower)
         if quantity_match:
             qty = int(quantity_match.group(1))
@@ -92,11 +97,115 @@ def order_node(state: DastarkhwanAgentState, db: Session) -> dict:
                     matched_item = m
                     break
 
+    pending_item = state.get("pending_item")
+    if pending_item and matched_item is None:
+        size_text = msg_lower
+        size_match = None
+        if any(x in size_text for x in ("half", "aadhi", "آدھی")):
+            size_match = "chicken_karahi_half"
+        elif any(x in size_text for x in ("full", "poori", "پوری")):
+            size_match = "chicken_karahi_full"
+        matched_item = next((row for row in menu_items_list if row.id == size_match), None)
+
     reply_text = ""
     needs_confirmation = False
     sold_out_item_id = None
+    if re.search(r"\bdo\s+[\w -]+\s+do\b", msg_lower) and re.search(r"\bnaan\b", msg_lower):
+        return {"reply_text": "Do naan se murad 2 naan hain ya aap naan de rahe hain? / Please clarify the quantity.",
+                "cart": cart, "needs_confirmation": False,
+                "clarification_count": state.get("clarification_count", 0) + 1}
 
-    if cart.get("items") and re.search(r"\b(kal|tomorrow|parson)\b", msg_lower) and re.search(r"\b(pickup|pick up|baje|o'clock)\b", msg_lower):
+    # Resolve every distinct menu mention in the turn. Longest aliases win so
+    # "beef biryani" is not mistaken for the generic "biryani" alias.
+    mentions = []
+    for row in menu_items_list:
+        terms = [row.name, row.id.replace("_", " "), *(row.aliases or [])]
+        if row.id.endswith("_full"):
+            terms.append("full karahi")
+        elif row.id.endswith("_half"):
+            terms.append("half karahi")
+        for term in sorted({t for t in terms if t}, key=len, reverse=True):
+            match = re.search(re.escape(term), msg_lower, flags=re.IGNORECASE)
+            if match:
+                mentions.append((match.start(), match.end(), row))
+    selected_mentions = []
+    for hit in sorted(mentions, key=lambda h: (h[0], -(h[1] - h[0]))):
+        if any(hit[0] < prev[1] and hit[1] > prev[0] for prev in selected_mentions):
+            continue
+        if not any(hit[2].id == prev[2].id for prev in selected_mentions):
+            selected_mentions.append(hit)
+    selected_mentions.sort(key=lambda h: h[0])
+    if len(selected_mentions) > 1:
+        deal_rows = [hit[2] for hit in selected_mentions if hit[2].type == "deal"]
+        slot_items = {choice.get("item_id") for deal in deal_rows for slot in (deal.slots or [])
+                      for choice in slot.get("choices", [])}
+        if deal_rows:
+            selected_mentions = [hit for hit in selected_mentions
+                                 if hit[2].type == "deal" or hit[2].id not in slot_items]
+    if pickup_request and not cart.get("items"):
+        hour_match = re.search(r"\b(\d{1,2})(?::(\d{2}))?\s*(?:baje|o'clock)?\b", msg_lower)
+        if hour_match:
+            _, _, proposed_time, _ = normalize_reservation_time(msg_lower, hour_match.group(0))
+            proposed_dt = datetime.fromisoformat(proposed_time)
+            seed_path = Path(__file__).resolve().parents[3] / "data" / "seed_menu.json"
+            hours = json.loads(seed_path.read_text()).get("operating_hours", {"open": "11:00", "close": "23:00"})
+            opening = proposed_dt.replace(hour=int(hours["open"].split(":")[0]), minute=int(hours["open"].split(":")[1]))
+            closing = proposed_dt.replace(hour=int(hours["close"].split(":")[0]), minute=int(hours["close"].split(":")[1]))
+            if not opening <= proposed_dt <= closing:
+                return {"reply_text": "Pickup is available between 11:00 and 23:00. What time would you prefer?", "cart": cart, "needs_confirmation": False}
+    if len(selected_mentions) > 1:
+        updated = cart
+        for index, (start, end, row) in enumerate(selected_mentions):
+            prev_end = selected_mentions[index - 1][1] if index else 0
+            next_start = selected_mentions[index + 1][0] if index + 1 < len(selected_mentions) else len(msg_lower)
+            before = msg_lower[prev_end:start]
+            before = re.sub(r"\bperson\s+\d+\b", " ", before)
+            context = msg_lower if row.type == "deal" else msg_lower[start:next_start]
+            qty_match = re.search(r"\b(\d+)\b", before)
+            if qty_match:
+                item_qty = int(qty_match.group(1))
+            elif re.search(r"\b(ek|aik|one|ایک)\b", before):
+                item_qty = 1
+            elif re.search(r"\b(do|two|دو)\b", before):
+                item_qty = 2
+            else:
+                item_qty = 1
+            if not row.available:
+                return {"reply_text": f"Maazrat, {row.name} is waqt sold out hai. Kya aap koi aur dish dekhna chahein ge?",
+                        "cart": updated, "needs_confirmation": False, "sold_out_item_id": row.id}
+            if any(allergen in allergies for allergen in (row.allergens or [])):
+                continue
+            modifiers = {}
+            if "mild" in context or "kam mirch" in context or "zyada spicy nahi" in context or "not spicy" in context:
+                modifiers["spice_level"] = "mild"
+            elif "spicy" in context or "tez mirch" in context:
+                modifiers["spice_level"] = "spicy"
+            elif "medium" in context:
+                modifiers["spice_level"] = "medium"
+            selections = {}
+            if row.type == "deal":
+                if "pepsi" in context:
+                    selections["drink"] = "pepsi_345ml"
+                elif "coke" in context:
+                    selections["drink"] = "coke_345ml"
+                elif "7up" in context:
+                    selections["drink"] = "7up_345ml"
+                else:
+                    return {"reply_text": f"Deal 2 mein drink kaunsi chahiye? Pepsi, Coke, ya 7Up?", "cart": cart, "needs_confirmation": False}
+                selections["main"] = "beef_biryani" if "beef" in context else "chicken_biryani"
+            person_matches = list(re.finditer(r"person\s+(\d+)", msg_lower[:start]))
+            person = person_matches[-1] if person_matches else None
+            updated = add_to_cart(updated, row.id, row.name, row.price, qty=item_qty,
+                                  modifiers=modifiers, selections=selections,
+                                  person_label=f"Person {person.group(1)}" if person else None,
+                                  menu_items_dict=menu_dict)
+        updated = calculate_total(updated, db)
+        eta = estimate_eta(updated.get("items", []), db)
+        readback = ", ".join(f"{line['qty']} {line['name']}" for line in updated.get("items", []))
+        return {"cart": updated, "needs_confirmation": bool(updated.get("items")), "eta_minutes": eta,
+                "reply_text": f"Added {readback}. Total is Rs {updated.get('total', 0):,} including tax, about {eta} minutes. Shall I confirm this order?"}
+
+    if cart.get("items") and pickup_request:
         hour_match = re.search(r"\b(\d{1,2})(?::(\d{2}))?\s*(?:baje|o'clock)?\b", msg_lower)
         if hour_match:
             time_text = hour_match.group(0)
@@ -132,7 +241,27 @@ def order_node(state: DastarkhwanAgentState, db: Session) -> dict:
                     "eta_minutes": eta, "needs_confirmation": bool(cart.get("items")),
                     "reply_text": f"Pickup read-back: {scheduled_items}. Pickup {scheduled_dt.strftime('%A, %B %d at %I:%M %p')}, code {pickup_code}. Total Rs {cart.get('total', 0):,}; preparation starts around {start_preparing_at[11:16]}. Shall I confirm?"}
 
+    if qty > 20:
+        return {"reply_text": "This quantity is above the self-service limit. I am asking staff to confirm it.",
+                "cart": cart, "needs_confirmation": False, "handoff": True,
+                "handoff_reason": "quantity_limit", "evaluation": {"passed": False, "mismatches": ["quantity_limit"]}}
+
     if matched_item:
+        recipe_rows = db.query(RecipeModel).filter(RecipeModel.item_id == matched_item.id).all()
+        if not recipe_rows and matched_item.recipe:
+            recipe_rows = matched_item.recipe
+        stock_short = False
+        for recipe in recipe_rows:
+            ingredient_id = recipe.ingredient_id if hasattr(recipe, "ingredient_id") else recipe.get("ingredient_id")
+            required = recipe.qty if hasattr(recipe, "qty") else recipe.get("qty", 0)
+            ingredient = db.query(IngredientModel).filter(IngredientModel.ingredient_id == ingredient_id).first()
+            if ingredient and ingredient.stock < float(required) * qty:
+                stock_short = True
+                _block_dishes(db, ingredient, "out_of_stock")
+                break
+        if stock_short:
+            matched_item.available = False
+            db.flush()
         if not matched_item.available:
             sold_out_item_id = matched_item.id
             reply_text = f"Maazrat, {matched_item.name} is waqt sold out hai. Kya aap koi aur dish dekhna chahein ge?"
@@ -156,12 +285,12 @@ def order_node(state: DastarkhwanAgentState, db: Session) -> dict:
         else:
             # Determine modifiers if requested
             modifiers = {}
-            if "spicy" in msg_lower:
-                modifiers["spice_level"] = "spicy"
-            elif "mild" in msg_lower or "zyada spicy nahi" in msg_lower:
-                modifiers["spice_level"] = "mild"
-            elif "medium" in msg_lower:
+            if "medium" in msg_lower:
                 modifiers["spice_level"] = "medium"
+            elif "mild" in msg_lower or "kam mirch" in msg_lower or "zyada spicy nahi" in msg_lower:
+                modifiers["spice_level"] = "mild"
+            elif "spicy" in msg_lower or "tez mirch" in msg_lower:
+                modifiers["spice_level"] = "spicy"
 
             selections = {}
             if matched_item.type == "deal":
@@ -171,7 +300,9 @@ def order_node(state: DastarkhwanAgentState, db: Session) -> dict:
                 elif "coke" in msg_lower:
                     selections["drink"] = "coke_345ml"
                 else:
-                    selections["drink"] = "pepsi_345ml" # default slot choice
+                    return {"reply_text": "Deal 2 mein drink kaunsi chahiye? Pepsi, Coke, ya 7Up?",
+                            "cart": cart, "needs_confirmation": False,
+                            "clarification_count": state.get("clarification_count", 0) + 1}
 
                 if "beef" in msg_lower:
                     selections["main"] = "beef_biryani"
@@ -228,6 +359,7 @@ def order_node(state: DastarkhwanAgentState, db: Session) -> dict:
                 "cart": cart,
                 "needs_confirmation": False,
                 "clarification_count": state.get("clarification_count", 0) + 1,
+                "pending_item": "karahi",
                 "eta_minutes": estimate_eta(cart.get("items", []), db) if cart.get("items") else None,
                 "sold_out_item_id": None,
                 "allergies": allergies,
@@ -235,9 +367,16 @@ def order_node(state: DastarkhwanAgentState, db: Session) -> dict:
         elif allergy_disclosed:
             reply_text = "I have noted your allergy. What would you like to order?"
         else:
+            count = state.get("clarification_count", 0) + 1
+            if count >= 2:
+                return {"reply_text": "I could not identify the item after two clarifications. I am connecting staff with the conversation and cart.",
+                        "cart": cart, "needs_confirmation": False, "clarification_count": count,
+                        "handoff": True, "handoff_reason": "repeated_clarification"}
             reply_text = "Main aapka order samajh nahi saka. Bara-e-karwani dish ka naam batayein."
+            return {"reply_text": reply_text, "cart": cart, "needs_confirmation": False,
+                    "clarification_count": count}
 
-    if needs_confirmation and re.search(r"\b(kal|tomorrow|parson)\b", msg_lower) and re.search(r"\b(pickup|pick up|baje|o'clock)\b", msg_lower):
+    if needs_confirmation and pickup_request:
         hour_match = re.search(r"\b(\d{1,2})(?::(\d{2}))?\s*(?:baje|o'clock)?\b", msg_lower)
         if hour_match:
             _, _, scheduled_for, _ = normalize_reservation_time(msg_lower, hour_match.group(0))
@@ -282,5 +421,6 @@ def order_node(state: DastarkhwanAgentState, db: Session) -> dict:
         "needs_confirmation": needs_confirmation,
         "eta_minutes": estimate_eta(cart.get("items", []), db) if cart.get("items") else None,
         "sold_out_item_id": sold_out_item_id,
+        "pending_item": None if matched_item else state.get("pending_item"),
         "allergies": allergies,
     }

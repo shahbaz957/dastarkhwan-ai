@@ -21,6 +21,9 @@ from app.agent.substitution import substitute_item
 from app.agent.verifier import verifier_node
 from app.db import DATABASE_URL, SessionLocal
 from app.models import MenuItemModel, OrderItemModel, OrderModel
+from app.models import ReservationModel
+from app.tools.booking import book_table
+from app.routers.analytics import AnalyticsQuestion, query_analytics
 from app.ops.inventory import deduct_order_inventory
 from app.tools.cart import add_to_cart, update_cart
 from app.tools.eta import estimate_eta
@@ -256,6 +259,41 @@ def _barge_in_node(state: DastarkhwanAgentState, db: Session) -> dict:
         for row in menu_rows
     }
 
+    # Apply a quantity correction to an existing line before processing any
+    # additional item in the same utterance.
+    if re.search(r"\b(nahi|nahin|wait|actually|instead)\b", lowered) and cart.get("items"):
+        qty_match = re.search(r"\b(\d+)\s*(?:kar|kardo|kar dein|kar do)\b", lowered)
+        if not qty_match and re.search(r"\b(ek|aik|one)\s+(?:spicy|mild|medium)?\s*kar\b", lowered):
+            qty = 1
+        else:
+            qty = int(qty_match.group(1)) if qty_match else None
+        if qty is not None:
+            target_index = None
+            mentioned_existing = [i for i, line in enumerate(cart.get("items", []))
+                                  if any(term and term.lower() in lowered for term in
+                                         [line.get("name", ""), line.get("item_id", ""),
+                                          *(next((r.aliases or [] for r in menu_rows if r.id == line.get("item_id")), []))])]
+            if len(mentioned_existing) == 1:
+                target_index = mentioned_existing[0]
+            elif len(cart.get("items", [])) == 1:
+                target_index = 0
+            if target_index is not None:
+                line = cart["items"][target_index]
+                modifiers = dict(line.get("modifiers") or {})
+                if "spicy" in lowered:
+                    modifiers["spice_level"] = "spicy"
+                elif "mild" in lowered:
+                    modifiers["spice_level"] = "mild"
+                cart = update_cart(cart, item_index=target_index, qty=qty, modifiers=modifiers, menu_items_dict=menu_items)
+                additional = re.search(r"\b(?:aur|also|bhi)\s+(.+)$", message, re.IGNORECASE)
+                if additional:
+                    return order_node({**state, "reply_text": additional.group(1), "cart": cart,
+                                       "needs_confirmation": False, "interrupted": False}, db)
+                cart = calculate_total(cart, db)
+                eta = estimate_eta(cart.get("items", []), db)
+                return {"cart": cart, "needs_confirmation": True, "interrupted": False, "eta_minutes": eta,
+                        "reply_text": f"Updated order quantity. Total is Rs {cart.get('total', 0):,} including tax, about {eta} minutes. Shall I confirm?"}
+
     mentioned = []
     for row in menu_rows:
         terms = [row.name, row.id, *(row.aliases or [])]
@@ -464,6 +502,27 @@ def _unsupported_intent_node(_: DastarkhwanAgentState) -> dict:
     }
 
 
+def _booking_node(state: DastarkhwanAgentState, db: Session) -> dict:
+    message = state.get("reply_text", "")
+    party = re.search(r"\b(\d+)\s*(?:logo|log|people|persons|guests?)\b", message.lower())
+    date_text = "tomorrow" if any(t in message.lower() for t in ("kal", "tomorrow")) else "today"
+    time_match = re.search(r"\b(\d{1,2}(?::\d{2})?\s*(?:baje|am|pm)?|raat\s+\d{1,2}\s+baje|shaam\s+\d{1,2}\s+baje)\b", message.lower())
+    if not party or not time_match:
+        return {"reply_text": "Table booking ke liye date, time aur guests ki tadaad bata dein.", "needs_confirmation": False}
+    normalized = book_table(
+        name=(state.get("customer") or {}).get("name", "Guest"),
+        phone=(state.get("customer") or {}).get("phone", "0300-0000000"),
+        date=date_text, time=time_match.group(0), party_size=int(party.group(1)), db=db,
+    )
+    return {"reply_text": f"Reservation read-back: {normalized['readback']}", "needs_confirmation": False,
+            "reservation_id": normalized["reservation_id"]}
+
+
+def _analytics_query_node(state: DastarkhwanAgentState, db: Session) -> dict:
+    result = query_analytics(AnalyticsQuestion(question=state.get("reply_text", "")), db)
+    return {"reply_text": result["answer"], "analytics_data": result["data"], "needs_confirmation": False}
+
+
 def _route_after_router(state: DastarkhwanAgentState) -> str:
     if state.get("recovery_verification_pending"):
         return "recovery_verify"
@@ -474,7 +533,7 @@ def _route_after_router(state: DastarkhwanAgentState) -> str:
     if state.get("intent") == "advance_pickup":
         return "order"
     if state.get("needs_confirmation") and re.search(
-        r"\b(person\s*\d+|change|actually|instead|remove|without|no\s+mayo|hata|nikaal)\b",
+        r"\b(person\s*\d+|change|actually|instead|remove|without|no\s+mayo|hata|nikaal|nahi|nahin|wait)\b",
         state.get("reply_text", "").lower(),
     ):
         return "barge_in"
@@ -482,12 +541,18 @@ def _route_after_router(state: DastarkhwanAgentState) -> str:
         return "confirm"
     if state.get("intent") == "complaint":
         return "handoff"
+    if state.get("intent") == "booking":
+        return "booking"
+    if state.get("intent") == "analytics":
+        return "analytics"
     if state.get("intent") in ("order", "advance_pickup"):
         return "order"
     return "unsupported"
 
 
 def _route_after_tools(state: DastarkhwanAgentState) -> str:
+    if state.get("handoff"):
+        return "handoff"
     if state.get("sold_out_item_id"):
         return "substitution"
     if not state.get("needs_confirmation") or not (state.get("cart") or {}).get("items"):
@@ -540,6 +605,8 @@ def build_graph(
     workflow.add_node("save", _using_db(db_session_factory, _save_order_node))
     workflow.add_node("handoff", _using_db(db_session_factory, _handoff_for_customer_request))
     workflow.add_node("unsupported", _unsupported_intent_node)
+    workflow.add_node("booking", _using_db(db_session_factory, _booking_node))
+    workflow.add_node("analytics", _using_db(db_session_factory, _analytics_query_node))
     workflow.add_node("finish", _append_assistant_turn)
 
     workflow.add_edge(START, "capture_user")
@@ -559,6 +626,8 @@ def build_graph(
             "recovery_verify": "recovery_verify",
             "handoff": "handoff",
             "unsupported": "unsupported",
+            "booking": "booking",
+            "analytics": "analytics",
         },
     )
     workflow.add_edge("order", "tools")
@@ -571,7 +640,7 @@ def build_graph(
     workflow.add_conditional_edges(
         "tools",
         _route_after_tools,
-        {"substitution": "substitution", "verifier": "verifier", "finish": "finish"},
+        {"substitution": "substitution", "verifier": "verifier", "handoff": "handoff", "finish": "finish"},
     )
     workflow.add_conditional_edges(
         "verifier",
@@ -592,6 +661,8 @@ def build_graph(
     workflow.add_edge("save", "finish")
     workflow.add_edge("substitution", "finish")
     workflow.add_edge("unsupported", "finish")
+    workflow.add_edge("booking", "finish")
+    workflow.add_edge("analytics", "finish")
     workflow.add_edge("finish", END)
     workflow.add_edge("handoff", END)
 

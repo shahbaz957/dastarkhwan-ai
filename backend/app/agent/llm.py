@@ -7,12 +7,10 @@ def get_llm(model: str = "claude-sonnet-5-5", model_provider: str = "anthropic",
     Initializes and returns a chat model using LangChain's init_chat_model.
     """
     api_key = os.getenv("ANTHROPIC_API_KEY") if model_provider == "anthropic" else os.getenv("OPENAI_API_KEY")
-    return init_chat_model(
-        model=model,
-        model_provider=model_provider,
-        temperature=temperature,
-        api_key=api_key
-    )
+    options = {"model": model, "model_provider": model_provider, "api_key": api_key}
+    if temperature != 0.0:
+        options["temperature"] = temperature
+    return init_chat_model(**options)
 
 def invoke_llm_safely(messages: list, system_prompt: str = None, model: str = "claude-sonnet-5-5", model_provider: str = "anthropic") -> str:
     """

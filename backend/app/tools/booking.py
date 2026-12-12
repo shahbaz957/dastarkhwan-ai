@@ -53,7 +53,7 @@ def normalize_reservation_time(date_str: str, time_str: str) -> tuple[str, str, 
             match_h = re.search(r"(\d{1,2})", t_lower)
             if match_h:
                 h_val = int(match_h.group(1))
-                if h_val < 12 and ("raat" in t_lower or "evening" in t_lower or "shaam" in t_lower or h_val >= 6):
+                if h_val < 12 and ("raat" in t_lower or "evening" in t_lower or "shaam" in t_lower or h_val >= 6) and not ("raat" in t_lower and h_val < 6):
                     hour = h_val + 12
                 else:
                     hour = h_val

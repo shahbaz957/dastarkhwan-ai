@@ -1,4 +1,5 @@
 from app.tools.validators import validate_cart
+from math import ceil
 
 def add_to_cart(cart: dict, item_id: str, name: str, unit_price: int, qty: int = 1, modifiers: dict = None, selections: dict = None, person_label: str = None, menu_items_dict: dict = None) -> dict:
     """
@@ -89,7 +90,7 @@ def update_cart(cart: dict, item_index: int = None, item_id: str = None, qty: in
 
 def _recalculate_totals(cart: dict):
     subtotal = sum(item.get("line_total", 0) for item in cart.get("items", []))
-    tax = int(subtotal * 0.05) # 5% tax placeholder
+    tax = ceil(subtotal * 0.05) # 5% tax placeholder
     total = subtotal + tax
     cart["subtotal"] = subtotal
     cart["tax"] = tax

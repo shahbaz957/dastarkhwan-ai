@@ -271,7 +271,7 @@ def deduct_order_inventory(order: OrderModel, db: Session) -> None:
 
 def restore_order_inventory(order: OrderModel, db: Session) -> None:
     """Restore recipe quantities when cancellation is allowed before preparing."""
-    if order.status not in ("placed", "accepted"):
+    if order.status not in ("placed", "accepted", "scheduled", "due_soon"):
         return
     if not _event_recorded(order, "inventory_deducted") or _event_recorded(order, "inventory_restored"):
         return
