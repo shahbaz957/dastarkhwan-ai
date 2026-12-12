@@ -7,7 +7,7 @@ def confirm_node(state: DastarkhwanAgentState) -> dict:
     """
     user_message = state.get("reply_text", "").strip().lower()
     cart = state.get("cart", {"items": [], "subtotal": 0, "tax": 0, "total": 0})
-    eta = state.get("eta_minutes", 25)
+    eta = state.get("eta_minutes") or 25
 
     # Check for clear yes vs vague 'ji'
     positive_keywords = ["haan", "yes", "confirm", "theek hai", "sahi hai", "kar dein", "okay", "ok", "bilkul"]
@@ -24,16 +24,26 @@ def confirm_node(state: DastarkhwanAgentState) -> dict:
 
     if is_clear_yes:
         # Proceed to order creation/saving
+        pickup = ""
+        if state.get("scheduled_for"):
+            from datetime import datetime
+            when = datetime.fromisoformat(state["scheduled_for"])
+            pickup = f" Pickup {when.strftime('%A, %B %d at %I:%M %p')}, code {state.get('pickup_code', 'pending')}."
         return {
             "needs_confirmation": False,
             "order_status": "placed",
-            "reply_text": f"Aapka order confirm ho gaya hai! Total Rs {cart.get('total', 0):,} hai, lagbhag {eta} minutes mein tayyar ho jaye ga."
+            "reply_text": f"Aapka order confirm ho gaya hai! Total Rs {cart.get('total', 0):,} hai, lagbhag {eta} minutes mein tayyar ho jaye ga.{pickup}"
         }
     else:
         # Keep confirmation pending and read back details
         items_str = ", ".join([f"{i['qty']} {i['name']}" for i in cart.get("items", [])])
         total = cart.get("total", 0)
-        reply_text = f"Readback: {items_str}. Total is Rs {total:,} including tax, about {eta} minutes. Shall I confirm this order?"
+        pickup = ""
+        if state.get("scheduled_for"):
+            from datetime import datetime
+            when = datetime.fromisoformat(state["scheduled_for"])
+            pickup = f" Pickup {when.strftime('%A, %B %d at %I:%M %p')}, code {state.get('pickup_code', 'pending')}."
+        reply_text = f"Readback: {items_str}. Total is Rs {total:,} including tax, about {eta} minutes.{pickup} Shall I confirm this order?"
         return {
             "needs_confirmation": True,
             "reply_text": reply_text

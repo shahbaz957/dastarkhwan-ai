@@ -15,6 +15,9 @@ def router_node(state: DastarkhwanAgentState) -> dict:
     # Get last user message from state or input
     # In DastarkhwanAgentState, we can check recent messages or assume user message is passed
     user_message = state.get("reply_text", "") # Or extracted from last interaction
+    msg_lower = user_message.lower()
+    if any(k in msg_lower for k in ("kal", "tomorrow", "advance pickup", "pickup")) and any(k in msg_lower for k in ("baje", "o'clock", "pickup", "pick up")):
+        return {"intent": "advance_pickup"}
 
     system_prompt = (
         "You are an intent classifier for Dastarkhwan AI, a Pakistani restaurant ordering and booking assistant. "

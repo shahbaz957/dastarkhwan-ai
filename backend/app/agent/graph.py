@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.agent.clarify import clarify_node
 from app.agent.confirm import confirm_node
 from app.agent.handoff import handoff_node
+from app.agent.evaluator import evaluate_order
 from app.agent.order_node import order_node
 from app.agent.router import router_node
 from app.agent.state import DastarkhwanAgentState
@@ -20,6 +21,7 @@ from app.agent.substitution import substitute_item
 from app.agent.verifier import verifier_node
 from app.db import DATABASE_URL, SessionLocal
 from app.models import MenuItemModel, OrderItemModel, OrderModel
+from app.ops.inventory import deduct_order_inventory
 from app.tools.cart import add_to_cart, update_cart
 from app.tools.eta import estimate_eta
 from app.tools.totals import calculate_total
@@ -234,6 +236,8 @@ def _barge_in_node(state: DastarkhwanAgentState, db: Session) -> dict:
     """Apply a correction to the pending cart, then prepare a new readback."""
     message = state.get("reply_text", "")
     lowered = message.lower()
+    if re.search(r"\bperson\s*\d+\b", lowered) and re.search(r"\b(no|without|remove|kam|bina)\s+mayo\b", lowered):
+        return order_node({**state, "needs_confirmation": False, "interrupted": False}, db)
     cart = state.get("cart") or {"items": [], "subtotal": 0, "tax": 0, "total": 0}
     menu_rows = db.query(MenuItemModel).all()
     menu_items = {
@@ -400,23 +404,26 @@ def _save_order_node(
     order_id = f"ord_{uuid4().hex[:12]}"
     eta_minutes = state.get("eta_minutes")
     created_at = datetime.now(timezone.utc).isoformat()
+    status = "scheduled" if state.get("scheduled_for") else "placed"
     order = OrderModel(
         order_id=order_id,
-        status="placed",
+        status=status,
         subtotal=cart.get("subtotal", 0),
         tax=cart.get("tax", 0),
         total=cart.get("total", 0),
         created_at=created_at,
         channel=state.get("channel", "web"),
         scheduled_for=state.get("scheduled_for"),
+        start_preparing_at=state.get("start_preparing_at"),
         eta_minutes=eta_minutes,
         customer_name=(state.get("customer") or {}).get("name"),
         order_type=state.get("order_type", "takeaway"),
+        pickup_code=state.get("pickup_code"),
         evaluation={
             "passed": evaluation.get("passed", False),
             "mismatches": evaluation.get("mismatches", []),
         },
-        status_history=[{"status": "placed", "timestamp": created_at}],
+        status_history=[{"status": status, "timestamp": created_at}],
     )
     db.add(order)
     for item in items:
@@ -433,11 +440,13 @@ def _save_order_node(
                 line_total=item.get("line_total", 0),
             )
         )
+    db.flush()
+    deduct_order_inventory(order, db)
     db.commit()
 
     return {
         "order_id": order_id,
-        "order_status": "placed",
+        "order_status": status,
         "needs_confirmation": False,
     }
 
@@ -462,11 +471,18 @@ def _route_after_router(state: DastarkhwanAgentState) -> str:
         return "barge_in"
     if state.get("interrupted"):
         return "order"
+    if state.get("intent") == "advance_pickup":
+        return "order"
+    if state.get("needs_confirmation") and re.search(
+        r"\b(person\s*\d+|change|actually|instead|remove|without|no\s+mayo|hata|nikaal)\b",
+        state.get("reply_text", "").lower(),
+    ):
+        return "barge_in"
     if state.get("needs_confirmation"):
         return "confirm"
     if state.get("intent") == "complaint":
         return "handoff"
-    if state.get("intent") == "order":
+    if state.get("intent") in ("order", "advance_pickup"):
         return "order"
     return "unsupported"
 
@@ -490,7 +506,13 @@ def _route_after_clarify(state: DastarkhwanAgentState) -> str:
 
 
 def _route_after_confirm(state: DastarkhwanAgentState) -> str:
-    return "save" if state.get("order_status") == "placed" else "finish"
+    return "evaluate" if state.get("order_status") == "placed" else "finish"
+
+
+def _route_after_evaluate(state: DastarkhwanAgentState) -> str:
+    if (state.get("evaluation") or {}).get("passed") is True:
+        return "save"
+    return "handoff"
 
 
 def build_graph(
@@ -514,6 +536,7 @@ def build_graph(
     workflow.add_node("clarify", clarify_node)
     workflow.add_node("substitution", _using_db(db_session_factory, _substitution_node))
     workflow.add_node("confirm", confirm_node)
+    workflow.add_node("evaluate", _using_db(db_session_factory, evaluate_order))
     workflow.add_node("save", _using_db(db_session_factory, _save_order_node))
     workflow.add_node("handoff", _using_db(db_session_factory, _handoff_for_customer_request))
     workflow.add_node("unsupported", _unsupported_intent_node)
@@ -563,8 +586,9 @@ def build_graph(
     workflow.add_conditional_edges(
         "confirm",
         _route_after_confirm,
-        {"save": "save", "finish": "finish"},
+        {"evaluate": "evaluate", "finish": "finish"},
     )
+    workflow.add_conditional_edges("evaluate", _route_after_evaluate, {"save": "save", "handoff": "handoff"})
     workflow.add_edge("save", "finish")
     workflow.add_edge("substitution", "finish")
     workflow.add_edge("unsupported", "finish")

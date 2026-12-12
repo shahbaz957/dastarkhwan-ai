@@ -1,5 +1,7 @@
 from sqlalchemy.orm import Session
 from app.models import OrderModel
+from app.ops.inventory import restore_order_inventory
+from datetime import datetime, timezone
 
 def get_order_status(order_id: str, db: Session) -> dict:
     """
@@ -22,7 +24,7 @@ def get_order_status(order_id: str, db: Session) -> dict:
             "line_total": line.line_total
         })
 
-    can_cancel = order.status in ("placed", "accepted")
+    can_cancel = order.status in ("placed", "accepted", "scheduled", "due_soon")
     can_change = order.status in ("placed", "accepted")
 
     return {
@@ -46,7 +48,7 @@ def cancel_order(order_id: str, db: Session) -> dict:
     if not order:
         return {"error": "Order not found", "order_id": order_id}, 404
 
-    if order.status not in ("placed", "accepted"):
+    if order.status not in ("placed", "accepted", "scheduled", "due_soon"):
         return {
             "error": f"Order cannot be cancelled in status '{order.status}'.",
             "order_id": order.order_id,
@@ -55,13 +57,14 @@ def cancel_order(order_id: str, db: Session) -> dict:
             "can_change": False
         }, 400
 
+    restore_order_inventory(order, db)
     order.status = "cancelled"
     order.can_cancel = False
     order.can_change = False
 
     # Append to status history
     history = order.status_history or []
-    history.append({"status": "cancelled", "timestamp": "2026-12-11T00:00:00+05:00"})
+    history.append({"status": "cancelled", "timestamp": datetime.now(timezone.utc).isoformat()})
     order.status_history = history
 
     db.commit()

@@ -41,6 +41,8 @@ class DastarkhwanAgentState(TypedDict, total=False):
     order_type: str
     eta_minutes: Optional[int]
     scheduled_for: Optional[str]
+    pickup_code: Optional[str]
+    start_preparing_at: Optional[str]
     recovered_session: bool
     reconnect_event: bool
     recovery_verification_pending: bool

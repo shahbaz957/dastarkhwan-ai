@@ -48,7 +48,7 @@ def add_to_cart(cart: dict, item_id: str, name: str, unit_price: int, qty: int =
 
     return cart
 
-def update_cart(cart: dict, item_index: int = None, item_id: str = None, qty: int = None, modifiers: dict = None, selections: dict = None, remove: bool = False, menu_items_dict: dict = None) -> dict:
+def update_cart(cart: dict, item_index: int = None, item_id: str = None, qty: int = None, modifiers: dict = None, selections: dict = None, remove: bool = False, menu_items_dict: dict = None, person_label: str = None) -> dict:
     """
     Updates or removes an item in the cart by index or item_id.
     """
@@ -56,10 +56,14 @@ def update_cart(cart: dict, item_index: int = None, item_id: str = None, qty: in
 
     target_idx = item_index
     if target_idx is None and item_id is not None:
+        matches = []
         for idx, item in enumerate(items):
-            if item.get("item_id") == item_id:
-                target_idx = idx
-                break
+            if item.get("item_id") == item_id and (person_label is None or item.get("person_label") == person_label):
+                matches.append(idx)
+        if len(matches) == 1:
+            target_idx = matches[0]
+        elif len(matches) > 1:
+            target_idx = None
 
     if target_idx is not None and 0 <= target_idx < len(items):
         if remove or (qty is not None and qty <= 0):

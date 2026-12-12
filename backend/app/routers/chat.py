@@ -49,6 +49,22 @@ def _response_from_graph(result: dict[str, Any], session_id: str) -> dict[str, A
     }
 
 
+def _failure_category(response: dict[str, Any], message: str) -> str | None:
+    evaluation = response.get("evaluation") or {}
+    mismatches = " ".join(evaluation.get("mismatches", [])).lower()
+    if "wrong_qty" in mismatches or "qty" in mismatches:
+        return "wrong_qty"
+    if "wrong_item" in mismatches or "item" in mismatches or "allergy_block" in mismatches:
+        return "wrong_item"
+    if response.get("clarification_count", 0) >= 2:
+        return "repeated_clarification"
+    if response.get("handoff"):
+        return "unresolved"
+    if "disconnect" in message.lower() or "disconnected" in message.lower():
+        return "disconnect"
+    return None
+
+
 @router.post("/chat")
 def chat(
     payload: ChatRequest,
@@ -76,7 +92,7 @@ def chat(
                 timestamp=datetime.now(timezone.utc).isoformat(),
                 user_message=payload.message,
                 agent_reply="Unable to process chat turn",
-                evaluation={"passed": False, "mismatches": ["chat_processing_error"]},
+                evaluation={"passed": False, "mismatches": ["chat_processing_error"], "failure_category": "api_failure"},
                 passed=False,
             )
         )
@@ -84,14 +100,15 @@ def chat(
         raise HTTPException(status_code=500, detail="Unable to process chat turn") from exc
 
     response = _response_from_graph(result, payload.session_id)
+    failure_category = _failure_category(response, payload.message)
     db.add(
         AgentTraceModel(
             session_id=payload.session_id,
             timestamp=datetime.now(timezone.utc).isoformat(),
             user_message=payload.message,
             agent_reply=response["reply_text"],
-            evaluation=response["evaluation"],
-            passed=response["evaluation"].get("passed", True),
+            evaluation={**response["evaluation"], **({"failure_category": failure_category} if failure_category else {})},
+            passed=response["evaluation"].get("passed", True) and failure_category is None,
         )
     )
     db.commit()

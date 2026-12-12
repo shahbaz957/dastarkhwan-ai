@@ -1,14 +1,15 @@
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 import re
 from sqlalchemy.orm import Session
 from app.models import ReservationModel
 
-def normalize_reservation_time(date_str: str, time_str: str) -> tuple[str, str, str]:
+def normalize_reservation_time(date_str: str, time_str: str) -> tuple[str, str, str, str]:
     """
     Normalizes natural language date and time expressions (e.g. 'kal', 'aaj', 'raat 8 baje')
     into ISO date, time, and conversational readback text.
     """
-    now = datetime(2026, 12, 11, 18, 30, 0) # Mock current time based on fixtures/sessions
+    now = datetime.now(ZoneInfo("Asia/Karachi"))
 
     target_date = now.date()
     d_lower = (date_str or "").strip().lower()

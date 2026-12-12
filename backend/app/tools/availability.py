@@ -16,7 +16,7 @@ def check_availability(item_id: str, db: Session) -> dict:
             "item_id": item.id,
             "name": item.name,
             "available": True,
-            alternatives: []
+            "alternatives": []
         }
 
     # Find alternative available items in the same category

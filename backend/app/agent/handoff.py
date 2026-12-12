@@ -67,7 +67,7 @@ def handoff_node(state: DastarkhwanAgentState, db: Session) -> dict:
 
     db.commit()
 
-    interrupt(
+    staff_action = interrupt(
         {
             "handoff_id": handoff.handoff_id,
             "session_id": session_id,
@@ -77,6 +77,21 @@ def handoff_node(state: DastarkhwanAgentState, db: Session) -> dict:
             "status": "pending",
         }
     )
+
+    action = (staff_action or {}).get("action") if isinstance(staff_action, dict) else None
+    if action in ("approve", "modify"):
+        if action == "modify" and isinstance(staff_action.get("cart"), dict):
+            cart = staff_action["cart"]
+        return {
+            "handoff": False,
+            "handoff_reason": reason,
+            "cart": cart,
+            "needs_confirmation": action == "modify",
+            "reply_text": staff_action.get("reply_text") or "Staff ne approve kar diya hai, order continue karte hain.",
+        }
+    if action == "reject":
+        return {"handoff": False, "needs_confirmation": False,
+                "reply_text": staff_action.get("reply_text") or "Staff ne request reject kar di hai."}
 
     return {
         "handoff": True,

@@ -74,8 +74,8 @@ def confirm_order(
         "order_id": order.order_id,
         "status": order.status,
         "eta_minutes": order.eta_minutes,
-        "can_cancel": order.status in ("placed", "accepted"),
-        "can_change": order.status in ("placed", "accepted"),
+        "can_cancel": order.status in ("placed", "accepted", "scheduled", "due_soon"),
+        "can_change": order.status in ("placed", "accepted", "scheduled", "due_soon"),
         "scheduled_for": order.scheduled_for,
         "evaluation": {
             "passed": (order.evaluation or {}).get("passed", False),
