@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+sqlalchemy
+psycopg[binary]
+langgraph
+langgraph-checkpoint-postgres
+langchain
+langchain-groq
+dotenv

@@ -126,3 +126,25 @@ body {
 .admin-btn-secondary:hover:not(:disabled) {
   background-color: var(--admin-border);
 }
+  --canvas: #faf7f2;
+  --surface: #ffffff;
+  --surface-soft: #f6f2eb;
+  --border-warm: #eae2d6;
+  --ink: #1c1917;
+  --ink-muted: #6b6258;
+  --terracotta: #c2410c;
+  --terracotta-dark: #9a3412;
+  --emerald-brand: #0f5132;
+}
+
+@theme inline {
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-playfair), Georgia, Cambria, "Times New Roman", serif;
+}
+
+body {
+  background-color: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}

@@ -1,0 +1,23 @@
+export const TEST_SENTENCES: string[] =
+  [
+  "ek chicken biryani de dein",
+  "bhai, ek chicken karahi half, zyada spicy nahi, aur 2 naan",
+  "2 beef biryani aur 2 coke",
+  "do chicken burger do, ek spicy",
+  "ek karahi half, kam mirch",
+  "nahi, 2 kar dein, aur ek naan bhi",
+  "raita hata dein",
+  "ek daal fry aur ek raita",
+  "deal do chahiye, pepsi ki jagah 7up",
+  "seekh kebab char piece, ek plate",
+  "chicken tikka do, ek mein mirch zyada",
+  "ek full karahi aur char naan",
+  "wait, ek spicy kar do",
+  "kheer hai aaj? ek kheer de dein",
+  "mera order kahan tak pohancha hai",
+  "kal shaam saat baje pickup ke liye order rakhna hai",
+  "table for four, kal raat aath baje",
+  "mujhe allergy hai, is mein peanuts to nahi hain?",
+  "bas itna hi, confirm kar dein",
+  "pehle wala order cancel kar dein",
+];
