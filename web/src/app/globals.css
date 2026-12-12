@@ -1,8 +1,19 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #faf7f2;
+  --foreground: #1c1917;
+
+  /* Customer Design Tokens (Warm Editorial) */
+  --canvas: #faf7f2;
+  --surface: #ffffff;
+  --surface-soft: #f6f2eb;
+  --border-warm: #eae2d6;
+  --ink: #1c1917;
+  --ink-muted: #6b6258;
+  --terracotta: #c2410c;
+  --terracotta-dark: #9a3412;
+  --emerald-brand: #0f5132;
 
   /* Admin Design Tokens (Light / Kitchen High-Contrast) */
   --admin-bg: #f8fafc;
@@ -36,8 +47,9 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-jakarta), var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-playfair), Georgia, Cambria, "Times New Roman", serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
 
   --color-admin-bg: var(--admin-bg);
   --color-admin-surface: var(--admin-surface);
@@ -67,17 +79,11 @@
   --color-admin-info-border: var(--admin-info-border);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  background-color: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
 }
 
 /* Reusable Admin Surface & Typography Helpers */
@@ -125,26 +131,4 @@ body {
 
 .admin-btn-secondary:hover:not(:disabled) {
   background-color: var(--admin-border);
-}
-  --canvas: #faf7f2;
-  --surface: #ffffff;
-  --surface-soft: #f6f2eb;
-  --border-warm: #eae2d6;
-  --ink: #1c1917;
-  --ink-muted: #6b6258;
-  --terracotta: #c2410c;
-  --terracotta-dark: #9a3412;
-  --emerald-brand: #0f5132;
-}
-
-@theme inline {
-  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
-  --font-serif: var(--font-playfair), Georgia, Cambria, "Times New Roman", serif;
-}
-
-body {
-  background-color: var(--canvas);
-  color: var(--ink);
-  font-family: var(--font-sans);
-  -webkit-font-smoothing: antialiased;
 }
