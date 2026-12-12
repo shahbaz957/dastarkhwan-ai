@@ -1,15 +1,15 @@
-# Voice module (Hafiz Talal)
+# Voice module
 
-**Choice (Day 1):** STT = browser Web Speech API (free, streaming, gives interim results for barge-in); TTS = browser `speechSynthesis` (free fallback, no key, no cost).
+**Choice:** STT = browser Web Speech API (free, streaming, gives interim results for barge-in); TTS = browser `speechSynthesis` (free fallback, no key, no cost).
 **Why / next:** this is the always-available fallback. Final STT choice (Deepgram vs Whisper vs Web Speech) is decided by the 20-sentence test in `VoiceTestHarness.tsx`; result goes here after the test.
 
-## Use (Faizan)
+## Use
 ```tsx
 import { useVoice, VoiceButton } from "@/features/voice";
 
 const voice = useVoice({
   onTranscript: async (text, { interrupted }) => {
-    const res = await sendChat({ message: text, channel: "voice", interrupted }); // Faizan's single POST /chat
+    const res = await sendChat({ message: text, channel: "voice", interrupted });
     voice.speak(res.reply_text);
   },
 });
