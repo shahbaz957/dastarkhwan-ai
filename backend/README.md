@@ -3,7 +3,7 @@
 ## Requirements
 
 - Python and PostgreSQL installed locally.
-- A PostgreSQL database named `dastarkhwan` and an Anthropic API key.
+- A PostgreSQL database named `dastarkhwan` and a Groq API key.
 
 ## Install
 
@@ -19,13 +19,8 @@ cp .env.example .env
 
 Set `DATABASE_URL` in `.env` to a PostgreSQL connection string, for example:
 `postgresql+psycopg://postgres:password@localhost:5432/dastarkhwan`.
-Set `ANTHROPIC_API_KEY` to your API key. Load these values in the current shell:
+Set `GROQ_API_KEY` to your API key. Load these values in the current shell:
 
-```bash
-set -a
-source .env
-set +a
-```
 
 ## Create Tables and Seed the Menu
 
@@ -55,7 +50,11 @@ uvicorn app.main:app --reload --port 8000
 The API is available at `http://localhost:8000`; interactive API documentation is at `/docs`.
 From the repository root, run the contract smoke checks with `bash ./test_contracts.sh`.
 
+## LangSmith tracing
+
+Set `LANGSMITH_TRACING=true`, `LANGSMITH_API_KEY`, `LANGSMITH_ENDPOINT`, `LANGSMITH_AGENT_ID`, and `LANGSMITH_AGENT_ENVIRONMENT` in `.env`. This app uses agent-addressed tracing, so do not also set `LANGSMITH_PROJECT` or `LANGCHAIN_PROJECT`. LangGraph traces automatically; each run includes the chat `session_id` as `thread_id` metadata. Restart Uvicorn after changing `.env`. Use synthetic customer data while tracing because request messages and cart contents may appear in traces.
+
 ## Model
 
-Model: `claude-sonnet-5-5` through `langchain-anthropic`.
-Reason: it handles multilingual, code-switched conversations while backend code controls menu facts, prices, validation, and analytics queries.
+Model: `openai/gpt-oss-120b` served by Groq through `langchain-groq`.
+Reason: it provides fast inference while the backend controls menu facts, prices, validation, and analytics results.

@@ -53,7 +53,10 @@ def graph_config(session_id: str) -> dict[str, dict[str, str]]:
     """Use the conversation session ID as LangGraph's persistent thread key."""
     if not session_id:
         raise ValueError("session_id is required for checkpointed agent conversations")
-    return {"configurable": {"thread_id": session_id}}
+    return {
+        "configurable": {"thread_id": session_id},
+        "metadata": {"thread_id": session_id},
+    }
 
 
 def invoke_graph(
