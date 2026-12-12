@@ -16,6 +16,12 @@ def router_node(state: DastarkhwanAgentState) -> dict:
     # In DastarkhwanAgentState, we can check recent messages or assume user message is passed
     user_message = state.get("reply_text", "") # Or extracted from last interaction
     msg_lower = user_message.lower()
+    if any(k in msg_lower for k in (
+        "cart", "basket", "what did i add", "what is in my order",
+        "what's in my order", "abhi kya kya", "abhi cart mein", "cart mein kya",
+        "cart me kya", "cart mein kya kya", "cart me kya kya",
+    )):
+        return {"intent": "cart"}
     if any(k in msg_lower for k in ("menu", "kya kya hai", "what do you have", "show dishes")):
         return {"intent": "menu"}
     if any(k in msg_lower for k in ("cancel my order", "order cancel", "cancel kar", "radd kar")):

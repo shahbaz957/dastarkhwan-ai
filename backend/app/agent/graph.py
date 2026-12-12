@@ -586,6 +586,39 @@ def _menu_node(_: DastarkhwanAgentState, db: Session) -> dict:
     return {"reply_text": f"Available menu: {listing}", "needs_confirmation": False}
 
 
+def _cart_node(state: DastarkhwanAgentState, db: Session) -> dict:
+    cart = state.get("cart") or {"items": [], "subtotal": 0, "tax": 0, "total": 0}
+    if cart.get("items"):
+        return {
+            "reply_text": (
+                f"Your cart has {_format_readback(cart)}. The total is "
+                f"Rs {cart.get('total', 0):,}."
+                + (" Shall I confirm this order?" if state.get("needs_confirmation") else "")
+            )
+        }
+
+    last_order_id = state.get("last_order_id")
+    if last_order_id:
+        order = db.query(OrderModel).filter(OrderModel.order_id == last_order_id).first()
+        if order:
+            lines = [
+                f"{item.qty} {item.name}"
+                + (f" ({(item.modifiers or {}).get('spice_level')})" if (item.modifiers or {}).get("spice_level") else "")
+                for item in order.items
+            ]
+            items_text = ", ".join(lines) if lines else "no items"
+            return {
+                "order_id": order.order_id,
+                "order_status": order.status,
+                "needs_confirmation": False,
+                "reply_text": (
+                    f"Your current cart is empty. Your last order {order.order_id} "
+                    f"contains {items_text}, total Rs {order.total:,}, status {order.status}."
+                ),
+            }
+    return {"needs_confirmation": False, "reply_text": "Your cart is empty. What would you like to order?"}
+
+
 def _status_node(state: DastarkhwanAgentState, db: Session) -> dict:
     order_match = re.search(r"\bord_[a-zA-Z0-9]+\b", state.get("reply_text", ""))
     order_id = order_match.group(0) if order_match else state.get("last_order_id")
@@ -611,6 +644,8 @@ def _route_after_router(state: DastarkhwanAgentState) -> str:
         return "barge_in"
     if state.get("interrupted"):
         return "order"
+    if state.get("intent") == "cart":
+        return "cart"
     if state.get("intent") == "advance_pickup":
         return "order"
     if state.get("needs_confirmation") and re.search(
@@ -693,6 +728,7 @@ def build_graph(
     workflow.add_node("booking", _using_db(db_session_factory, _booking_node))
     workflow.add_node("analytics", _using_db(db_session_factory, _analytics_query_node))
     workflow.add_node("menu", _using_db(db_session_factory, _menu_node))
+    workflow.add_node("cart", _using_db(db_session_factory, _cart_node))
     workflow.add_node("status", _using_db(db_session_factory, _status_node))
     workflow.add_node("finish", _adapt_node(_append_assistant_turn))
 
@@ -716,6 +752,7 @@ def build_graph(
             "booking": "booking",
             "analytics": "analytics",
             "menu": "menu",
+            "cart": "cart",
             "status": "status",
         },
     )
@@ -753,6 +790,7 @@ def build_graph(
     workflow.add_edge("booking", "finish")
     workflow.add_edge("analytics", "finish")
     workflow.add_edge("menu", "finish")
+    workflow.add_edge("cart", "finish")
     workflow.add_edge("status", "finish")
     workflow.add_edge("finish", END)
     workflow.add_edge("handoff", END)
