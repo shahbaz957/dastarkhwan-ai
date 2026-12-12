@@ -1,6 +1,131 @@
 @import "tailwindcss";
 
 :root {
+  --background: #ffffff;
+  --foreground: #171717;
+
+  /* Admin Design Tokens (Light / Kitchen High-Contrast) */
+  --admin-bg: #f8fafc;
+  --admin-surface: #ffffff;
+  --admin-surface-muted: #f1f5f9;
+  --admin-border: #e2e8f0;
+  --admin-text: #0f172a;
+  --admin-text-muted: #475569;
+
+  --admin-brand: #b45309;
+  --admin-brand-hover: #92400e;
+  --admin-brand-soft: #fef3c7;
+
+  --admin-success-bg: #dcfce7;
+  --admin-success-text: #166534;
+  --admin-success-border: #86efac;
+
+  --admin-warn-bg: #fef9c3;
+  --admin-warn-text: #854d0e;
+  --admin-warn-border: #fde047;
+
+  --admin-danger-bg: #fee2e2;
+  --admin-danger-text: #991b1b;
+  --admin-danger-border: #fca5a5;
+
+  --admin-info-bg: #dbeafe;
+  --admin-info-text: #1e40af;
+  --admin-info-border: #93c5fd;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+
+  --color-admin-bg: var(--admin-bg);
+  --color-admin-surface: var(--admin-surface);
+  --color-admin-surface-muted: var(--admin-surface-muted);
+  --color-admin-border: var(--admin-border);
+  --color-admin-text: var(--admin-text);
+  --color-admin-text-muted: var(--admin-text-muted);
+
+  --color-admin-brand: var(--admin-brand);
+  --color-admin-brand-hover: var(--admin-brand-hover);
+  --color-admin-brand-soft: var(--admin-brand-soft);
+
+  --color-admin-success-bg: var(--admin-success-bg);
+  --color-admin-success-text: var(--admin-success-text);
+  --color-admin-success-border: var(--admin-success-border);
+
+  --color-admin-warn-bg: var(--admin-warn-bg);
+  --color-admin-warn-text: var(--admin-warn-text);
+  --color-admin-warn-border: var(--admin-warn-border);
+
+  --color-admin-danger-bg: var(--admin-danger-bg);
+  --color-admin-danger-text: var(--admin-danger-text);
+  --color-admin-danger-border: var(--admin-danger-border);
+
+  --color-admin-info-bg: var(--admin-info-bg);
+  --color-admin-info-text: var(--admin-info-text);
+  --color-admin-info-border: var(--admin-info-border);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0a0a0a;
+    --foreground: #ededed;
+  }
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+}
+
+/* Reusable Admin Surface & Typography Helpers */
+.admin-shell {
+  background-color: var(--admin-bg);
+  color: var(--admin-text);
+  min-height: 100vh;
+}
+
+.admin-card {
+  background-color: var(--admin-surface);
+  border: 1px solid var(--admin-border);
+  border-radius: 0.75rem;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.admin-btn-primary {
+  background-color: var(--admin-brand);
+  color: #ffffff;
+  font-weight: 600;
+  border-radius: 0.5rem;
+  padding: 0.625rem 1.125rem;
+  transition: background-color 150ms ease;
+  cursor: pointer;
+}
+
+.admin-btn-primary:hover:not(:disabled) {
+  background-color: var(--admin-brand-hover);
+}
+
+.admin-btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.admin-btn-secondary {
+  background-color: var(--admin-surface-muted);
+  color: var(--admin-text);
+  border: 1px solid var(--admin-border);
+  font-weight: 600;
+  border-radius: 0.5rem;
+  padding: 0.625rem 1.125rem;
+  cursor: pointer;
+}
+
+.admin-btn-secondary:hover:not(:disabled) {
+  background-color: var(--admin-border);
+}
   --canvas: #faf7f2;
   --surface: #ffffff;
   --surface-soft: #f6f2eb;
