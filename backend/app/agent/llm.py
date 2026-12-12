@@ -1,34 +1,63 @@
 import os
+
 from langchain.chat_models import init_chat_model
 from langchain_core.messages import HumanMessage, SystemMessage
+from dotenv import load_dotenv
 
-def get_llm(model: str = "claude-sonnet-5-5", model_provider: str = "anthropic", temperature: float = 0.0):
-    """
-    Initializes and returns a chat model using LangChain's init_chat_model.
-    """
-    api_key = os.getenv("ANTHROPIC_API_KEY") if model_provider == "anthropic" else os.getenv("OPENAI_API_KEY")
-    options = {"model": model, "model_provider": model_provider, "api_key": api_key}
+load_dotenv()
+
+def get_llm(
+    model: str | None = None,
+    model_provider: str | None = None,
+    temperature: float = 0.0,
+):
+    model_provider = model_provider or os.getenv("LLM_PROVIDER", "groq")
+    model = model or os.getenv("LLM_MODEL", "openai/gpt-oss-120b")
+
+    key_names = {
+        "groq": "GROQ_API_KEY",
+        "anthropic": "ANTHROPIC_API_KEY",
+        "openai": "OPENAI_API_KEY",
+    }
+    key_name = key_names.get(model_provider)
+    if not key_name:
+        raise ValueError(f"Unsupported model provider: {model_provider}")
+
+    api_key = os.getenv(key_name)
+    if not api_key:
+        raise RuntimeError(f"{key_name} is not set")
+
+    options = {
+        "model": model,
+        "model_provider": model_provider,
+        "api_key": api_key,
+    }
     if temperature != 0.0:
         options["temperature"] = temperature
     return init_chat_model(**options)
 
-def invoke_llm_safely(messages: list, system_prompt: str = None, model: str = "claude-sonnet-5-5", model_provider: str = "anthropic") -> str:
-    """
-    Invokes the LLM safely using init_chat_model with error handling and fallback handoff message on failure.
-    """
+
+def invoke_llm_safely(
+    messages: list,
+    system_prompt: str | None = None,
+    model: str | None = None,
+    model_provider: str | None = None,
+) -> str:
     try:
         llm = get_llm(model=model, model_provider=model_provider)
         formatted_messages = []
         if system_prompt:
             formatted_messages.append(SystemMessage(content=system_prompt))
-        for m in messages:
-            if isinstance(m, str):
-                formatted_messages.append(HumanMessage(content=m))
-            else:
-                formatted_messages.append(m)
+        for message in messages:
+            formatted_messages.append(
+                HumanMessage(content=message) if isinstance(message, str) else message
+            )
 
         response = llm.invoke(formatted_messages)
         return response.content
-    except Exception as e:
-        print(f"LLM invocation error: {e}")
-        return "Maazrat, thori technical rukawat hai. Main aapko hamare staff se connect kar raha hoon taake aapki behtar madad ho sake."
+    except Exception as exc:
+        print(f"LLM invocation error: {exc}")
+        return (
+            "Maazrat, thori technical rukawat hai. "
+            "Main aapko hamare staff se connect kar raha hoon."
+        )

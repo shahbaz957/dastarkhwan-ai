@@ -5,4 +5,5 @@ psycopg[binary]
 langgraph
 langgraph-checkpoint-postgres
 langchain
-langchain-anthropic
+langchain-groq
+dotenv
