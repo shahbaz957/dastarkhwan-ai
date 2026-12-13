@@ -127,6 +127,93 @@ def _extract_order_with_llm(user_message: str, menu_items_list: list[MenuItemMod
     return None
 
 
+NUMBER_WORDS = {
+    "one": 1, "ek": 1, "aik": 1, "ایک": 1,
+    "two": 2, "do": 2, "دو": 2,
+    "three": 3, "teen": 3, "تین": 3,
+    "four": 4, "char": 4, "chaar": 4, "چار": 4,
+    "five": 5, "panch": 5, "paanch": 5, "پانچ": 5,
+    "six": 6, "che": 6, "chhe": 6, "چھ": 6,
+    "seven": 7, "saat": 7, "سات": 7,
+    "eight": 8, "aath": 8, "آٹھ": 8,
+    "nine": 9, "nau": 9, "نو": 9,
+    "ten": 10, "das": 10, "دس": 10,
+}
+
+
+def quantity_before(text: str, default: int | None = 1) -> int | None:
+    # Only inspect the prefix of the menu mention, never numbers in product IDs.
+    text = re.sub(r"\bperson\s+\d+\b", " ", text.lower())
+    tokens = re.findall(r"\b\w+\b", text)
+    for token in reversed(tokens):
+        if token.isdecimal():
+            return int(token)
+        if token in NUMBER_WORDS:
+            return NUMBER_WORDS[token]
+    return default
+
+
+def normalize_menu_text(text: str) -> str:
+    text = text.lower()
+    # Common Urdu STT spelling variants for karahi.
+    text = re.sub(r"(?<!\w)(?:کڑائی|کڑای|کڑاہی|کڑاہى)(?!\w)", "کڑاہی", text)
+
+    size = r"full|half|poori|puri|aadhi|adhi|فل|فُل|ہاف|پوری|آدھی"
+    meat = r"chicken|mutton|چکن|مٹن"
+    dish = r"karahi|karhai|کڑاہی"
+
+    def canonical(match: re.Match) -> str:
+        kind = match.group("meat")
+        portion = match.group("size")
+        kind = "mutton" if kind in ("mutton", "مٹن") else "chicken"
+        portion = "half" if portion in ("half", "aadhi", "adhi", "ہاف", "آدھی") else "full"
+        return f"{kind} karahi {portion}"
+
+    for pattern in (
+        rf"(?<!\w)(?P<size>{size})\s+(?P<meat>{meat})\s+(?:{dish})(?!\w)",
+        rf"(?<!\w)(?P<meat>{meat})\s+(?P<size>{size})\s+(?:{dish})(?!\w)",
+        rf"(?<!\w)(?P<meat>{meat})\s+(?:{dish})\s+(?P<size>{size})(?!\w)",
+    ):
+        text = re.sub(pattern, canonical, text)
+
+    text = re.sub(
+        r"(?<!\w)(?:ایک|ek|aik|one|1)\s+(?:kilo|kg|کلو)\s+(?:chicken\s+karahi|chicken\s+karhai|چکن\s+کڑاہی)(?!\w)(?:\s+full\b)?",
+        "1 chicken karahi full", text,
+    )
+    return text
+
+
+def find_menu_mentions(msg_lower, menu_items_list):
+    # Resolve every distinct menu mention in the turn. Longest aliases win so
+    # "beef biryani" is not mistaken for the generic "biryani" alias.
+    mentions = []
+    for row in menu_items_list:
+        terms = [row.name, row.id.replace("_", " "), *(row.aliases or [])]
+        if row.id == "chicken_karahi_full":
+            terms.append("full karahi")
+        elif row.id == "chicken_karahi_half":
+            terms.append("half karahi")
+        for term in sorted({t for t in terms if t}, key=len, reverse=True):
+            match = re.search(r"(?<!\w)" + re.escape(term) + r"(?!\w)", msg_lower, flags=re.IGNORECASE)
+            if match:
+                mentions.append((match.start(), match.end(), row))
+    selected_mentions = []
+    for hit in sorted(mentions, key=lambda h: (h[0], -(h[1] - h[0]))):
+        if any(hit[0] < prev[1] and hit[1] > prev[0] for prev in selected_mentions):
+            continue
+        if not any(hit[2].id == prev[2].id for prev in selected_mentions):
+            selected_mentions.append(hit)
+    selected_mentions.sort(key=lambda h: h[0])
+    if len(selected_mentions) > 1:
+        deal_rows = [hit[2] for hit in selected_mentions if hit[2].type == "deal"]
+        slot_items = {choice.get("item_id") for deal in deal_rows for slot in (deal.slots or [])
+                      for choice in slot.get("choices", [])}
+        if deal_rows:
+            selected_mentions = [hit for hit in selected_mentions
+                                 if hit[2].type == "deal" or hit[2].id not in slot_items]
+    return selected_mentions
+
+
 def order_node(state: DastarkhwanAgentState, db: Session) -> dict:
     """
     Order node that processes user message, resolves 'do' ambiguity (2 vs give),
@@ -134,7 +221,7 @@ def order_node(state: DastarkhwanAgentState, db: Session) -> dict:
     and constructs response reply text with zero hallucinated numbers.
     """
     user_message = state.get("reply_text", "")
-    msg_lower = user_message.lower()
+    msg_lower = normalize_menu_text(user_message)
     urdu_mode = _prefers_urdu(state, user_message)
 
     plan = state.get("llm_plan")
@@ -336,33 +423,19 @@ def order_node(state: DastarkhwanAgentState, db: Session) -> dict:
                 "cart": cart, "needs_confirmation": False,
                 "clarification_count": state.get("clarification_count", 0) + 1}
 
-    # Resolve every distinct menu mention in the turn. Longest aliases win so
-    # "beef biryani" is not mistaken for the generic "biryani" alias.
-    mentions = []
-    for row in menu_items_list:
-        terms = [row.name, row.id.replace("_", " "), *(row.aliases or [])]
-        if row.id.endswith("_full"):
-            terms.append("full karahi")
-        elif row.id.endswith("_half"):
-            terms.append("half karahi")
-        for term in sorted({t for t in terms if t}, key=len, reverse=True):
-            match = re.search(re.escape(term), msg_lower, flags=re.IGNORECASE)
-            if match:
-                mentions.append((match.start(), match.end(), row))
-    selected_mentions = []
-    for hit in sorted(mentions, key=lambda h: (h[0], -(h[1] - h[0]))):
-        if any(hit[0] < prev[1] and hit[1] > prev[0] for prev in selected_mentions):
-            continue
-        if not any(hit[2].id == prev[2].id for prev in selected_mentions):
-            selected_mentions.append(hit)
-    selected_mentions.sort(key=lambda h: h[0])
-    if len(selected_mentions) > 1:
-        deal_rows = [hit[2] for hit in selected_mentions if hit[2].type == "deal"]
-        slot_items = {choice.get("item_id") for deal in deal_rows for slot in (deal.slots or [])
-                      for choice in slot.get("choices", [])}
-        if deal_rows:
-            selected_mentions = [hit for hit in selected_mentions
-                                 if hit[2].type == "deal" or hit[2].id not in slot_items]
+    # Do not silently substitute a different meat or bottle size.
+    if re.search(r"mutton|مٹن|بکرے", msg_lower) and re.search(r"karahi|karhai|کڑاہی", msg_lower):
+        if not any("mutton" in row.name.lower() for row in menu_items_list):
+            return {"cart": cart, "needs_confirmation": False,
+                    "reply_text": "Mutton karahi is not on our menu. Would you like chicken karahi instead?"}
+    if re.search(r"(?:7\s*up|seven up|pepsi|coke|سیون اپ|پیپسی|کوک)", msg_lower) and re.search(r"(?:1[.]5|1[.]25|2|ڈیڑھ|دو)\s*(?:l(?:itre|iter)?\b|لیٹر)|(?:1500|1250|2000)\s*ml", msg_lower):
+        return {"cart": cart, "needs_confirmation": False,
+                "reply_text": "That bottle size is not on our current menu. Would you like a 345ml drink instead?"}
+    # Normalize only known menu expressions; preserve all other utterance text.
+    selected_mentions = find_menu_mentions(msg_lower, menu_items_list)
+    if re.search(r"karahi|karhai|کڑاہی", msg_lower) and not any("karahi" in hit[2].id for hit in selected_mentions) and not pending_item:
+        return {"cart": cart, "needs_confirmation": False,
+                "reply_text": "Which karahi size would you like: half or full? Please repeat the other items too."}
     if pickup_request and not cart.get("items"):
         hour_match = re.search(r"\b(\d{1,2})(?::(\d{2}))?\s*(?:baje|o'clock)?\b", msg_lower)
         if hour_match:
@@ -374,6 +447,11 @@ def order_node(state: DastarkhwanAgentState, db: Session) -> dict:
             closing = proposed_dt.replace(hour=int(hours["close"].split(":")[0]), minute=int(hours["close"].split(":")[1]))
             if not opening <= proposed_dt <= closing:
                 return {"reply_text": "Pickup is available between 11:00 and 23:00. What time would you prefer?", "cart": cart, "needs_confirmation": False}
+    if len(selected_mentions) == 1:
+        start, _, matched_item = selected_mentions[0]
+        if not pickup_request:
+            qty = 1 if matched_item.type == "deal" else quantity_before(msg_lower[:start])
+
     if len(selected_mentions) > 1:
         updated = cart
         for index, (start, end, row) in enumerate(selected_mentions):
@@ -382,7 +460,7 @@ def order_node(state: DastarkhwanAgentState, db: Session) -> dict:
             before = msg_lower[prev_end:start]
             before = re.sub(r"\bperson\s+\d+\b", " ", before)
             context = msg_lower if row.type == "deal" else msg_lower[start:next_start]
-            item_qty = _extract_qty(before, allow_do=True)
+            item_qty = 1 if row.type == "deal" or pickup_request else quantity_before(before)
             if not row.available:
                 unavailable_msg = (
                     f"معذرت، {row.name} اس وقت دستیاب نہیں ہے۔ کیا آپ کوئی اور ڈش دیکھنا چاہیں گے؟"
@@ -390,7 +468,7 @@ def order_node(state: DastarkhwanAgentState, db: Session) -> dict:
                     else f"Maazrat, {row.name} is waqt sold out hai. Kya aap koi aur dish dekhna chahein ge?"
                 )
                 return {"reply_text": unavailable_msg,
-                        "cart": updated, "needs_confirmation": False, "sold_out_item_id": row.id}
+                        "cart": cart, "needs_confirmation": False, "sold_out_item_id": row.id}
             unsafe_allergens = {str(value).lower() for value in row.allergens or []} & {
                 str(value).lower() for value in allergies
             }
@@ -452,6 +530,7 @@ def order_node(state: DastarkhwanAgentState, db: Session) -> dict:
             else f"Added {readback}. Total is Rs {updated.get('total', 0):,} including tax, about {eta} minutes.{readback_suffix} Shall I confirm this order?"
         )
         return {"cart": updated, "needs_confirmation": bool(updated.get("items")), "eta_minutes": eta,
+                "pending_item": None, "sold_out_item_id": None, "substitution_reason": None,
                 "reply_text": multi_reply}
 
     if cart.get("items") and pickup_request:
