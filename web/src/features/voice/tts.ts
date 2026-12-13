@@ -127,12 +127,15 @@ export async function speakText(
       }
     } catch {
       if (controller.signal.aborted) return;
-      // Fall back to browser speechSynthesis below
+      // Urdu: never fall back to browser speechSynthesis (reads as English).
+      if (lang.toLowerCase().startsWith("ur")) return;
     } finally {
       if (activeAbort === controller) {
         activeAbort = null;
       }
     }
+    // Urdu with apiBase: edge-tts failed — do not butcher with English browser voice.
+    if (lang.toLowerCase().startsWith("ur")) return;
   }
 
   opts?.onStartPlay?.();

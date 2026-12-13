@@ -16,8 +16,41 @@ from app.db import SessionLocal
 from app.models import AgentTraceModel
 from app.routers.chat import ChatRequest, _failure_category, _response_from_graph
 from app.routers.voice import iter_tts_audio
+from app.voice.stream_plan import plan_reply_stream_events
 
 router = APIRouter()
+
+TTS_CHUNK_TIMEOUT_SEC = 22.0
+TTS_RETRY_PAUSE_SEC = 0.45
+
+
+async def _stream_tts_chunk(websocket: WebSocket, chunk: str, lang: str, index: int) -> bool:
+    """Stream one clause to the client. One retry on timeout/error (edge-tts flakes under load)."""
+
+    async def _pump() -> None:
+        async for audio_chunk in iter_tts_audio(chunk, lang):
+            await websocket.send_bytes(audio_chunk)
+
+    last_error = "Voice synthesis failed"
+    for attempt in range(2):
+        try:
+            await asyncio.wait_for(_pump(), timeout=TTS_CHUNK_TIMEOUT_SEC)
+            return True
+        except asyncio.TimeoutError:
+            last_error = "Voice synthesis timed out for this phrase"
+        except Exception as exc:
+            last_error = f"Voice synthesis failed: {exc}"
+        if attempt == 0:
+            await asyncio.sleep(TTS_RETRY_PAUSE_SEC)
+
+    await websocket.send_json(
+        {
+            "type": "tts_error",
+            "index": index,
+            "message": last_error,
+        }
+    )
+    return False
 
 
 class _GraphStreamRunner:
@@ -141,7 +174,46 @@ async def chat_websocket(websocket: WebSocket) -> None:
                 continue
 
             response = _response_from_graph(final_values, payload.session_id)
-            await websocket.send_json({"type": "reply", **response})
+            reply_text = (response.get("reply_text") or "").strip()
+            lang = _tts_lang_tag(payload.reply_language)
+
+            meta = {k: v for k, v in response.items() if k != "reply_text"}
+            meta["reply_text"] = ""
+            await websocket.send_json({"type": "reply_meta", **meta})
+
+            # Text-first plan: all text_chunk → stream_end → reply → then TTS.
+            # Never gate the next text_chunk on TTS (that left the UI on 1–2 phrases
+            # for 25–30s while a fallback spoke the full menu).
+            channel = "voice" if payload.channel == "voice" else "text"
+            planned = plan_reply_stream_events(
+                reply_text,
+                channel=channel,
+                lang=lang,
+                response=response,
+            )
+            use_synced_voice = any(e.get("type") == "tts_synthesize" for e in planned)
+
+            for event in planned:
+                et = event.get("type")
+                if et == "tts_chunk_end":
+                    # Emitted by the synthesizer step so begin/end stay paired.
+                    continue
+                if et == "tts_synthesize":
+                    index = int(event.get("index") or 0)
+                    if index > 0:
+                        await asyncio.sleep(TTS_RETRY_PAUSE_SEC)
+                    ok = await _stream_tts_chunk(
+                        websocket,
+                        str(event.get("text") or ""),
+                        str(event.get("lang") or lang),
+                        index,
+                    )
+                    if not ok:
+                        # Text + reply already sent; stop further TTS only.
+                        break
+                    await websocket.send_json({"type": "tts_chunk_end", "index": index})
+                    continue
+                await websocket.send_json(event)
 
             db: Session = SessionLocal()
             try:
@@ -154,25 +226,37 @@ async def chat_websocket(websocket: WebSocket) -> None:
                         agent_reply=response["reply_text"],
                         evaluation={
                             **response["evaluation"],
-                            **({"failure_category": failure_category} if failure_category else {}),
+                            **(
+                                {"failure_category": failure_category}
+                                if failure_category
+                                else {}
+                            ),
                         },
-                        passed=response["evaluation"].get("passed", True) and failure_category is None,
+                        passed=response["evaluation"].get("passed", True)
+                        and failure_category is None,
                     )
                 )
                 db.commit()
             finally:
                 db.close()
 
-            reply_text = (response.get("reply_text") or "").strip()
-            if payload.channel == "voice" and reply_text:
-                lang = _tts_lang_tag(payload.reply_language)
+            if payload.channel == "voice" and reply_text and not use_synced_voice:
                 await websocket.send_json({"type": "tts_begin", "lang": lang})
                 try:
-                    async for audio_chunk in iter_tts_audio(reply_text, lang):
-                        await websocket.send_bytes(audio_chunk)
+                    ok = await _stream_tts_chunk(websocket, reply_text, lang, 0)
+                    if not ok:
+                        await websocket.send_json(
+                            {
+                                "type": "tts_error",
+                                "message": "Voice synthesis failed",
+                            }
+                        )
                 except Exception as exc:
                     await websocket.send_json(
-                        {"type": "tts_error", "message": f"Voice synthesis failed: {exc}"}
+                        {
+                            "type": "tts_error",
+                            "message": f"Voice synthesis failed: {exc}",
+                        }
                     )
                 await websocket.send_json({"type": "tts_end"})
 

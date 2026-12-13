@@ -393,7 +393,9 @@ export async function confirmOrder(
         pickup_code: "4821",
       });
     }
-    unmarkOrderCancelled(res.order_id);
+    if (isTrackableOrderId(res.order_id)) {
+      unmarkOrderCancelled(res.order_id);
+    }
     lastMockCart = null;
     return res;
   }

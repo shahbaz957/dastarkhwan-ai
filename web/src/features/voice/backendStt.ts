@@ -7,7 +7,22 @@ type Opts = {
   onSpeechStart: () => void;
   onResult: (finalText: string, interimText: string) => void;
   onError: (code: string, message: string) => void;
+  /** Fired when a speech segment ended and upload/transcribe starts (mic should leave "Listening"). */
+  onUtteranceEnd?: () => void;
+  /** After the user speaks once, do not open the mic again until they tap Voice (default true). */
+  singleUtterance?: boolean;
 };
+
+/** Pure helper for tests — when to rotate an idle recorder vs hold for transcribe. */
+export function shouldRestartRecorderAfterSegment(
+  hadSpeech: boolean,
+  stopped: boolean,
+  singleUtterance: boolean
+): boolean {
+  if (stopped) return false;
+  if (hadSpeech && singleUtterance) return false;
+  return true;
+}
 
 const SPEECH_RMS_THRESHOLD = 0.035;
 const MIN_PEAK_RMS = 0.045;
@@ -19,8 +34,11 @@ export async function startBackendStt({
   apiBase,
   lang,
   isSpeaking,
+  onSpeechStart,
+  onUtteranceEnd,
   onResult,
   onError,
+  singleUtterance = true,
 }: Opts): Promise<BackendSttSession | null> {
   if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
     onError("unsupported", "Microphone capture is not supported in this browser.");
@@ -128,10 +146,13 @@ export async function startBackendStt({
       const blob = new Blob(chunks, { type: mimeType || "audio/webm" });
       const hadSpeech = speechDetected && peakRms >= MIN_PEAK_RMS;
       chunks = [];
-      if (!stopped) {
-        startRecorder();
+      if (hadSpeech && !stopped) {
+        onUtteranceEnd?.();
       }
       void uploadSegment(blob, hadSpeech);
+      if (shouldRestartRecorderAfterSegment(hadSpeech, stopped, singleUtterance)) {
+        startRecorder();
+      }
     };
     r.start(200);
   };
@@ -177,6 +198,7 @@ export async function startBackendStt({
       if (!speechDetected && speechFrames >= MIN_SPEECH_FRAMES) {
         speechDetected = true;
         speechStartedAt = now;
+        onSpeechStart();
         onResult("", "سن رہا ہوں...");
       }
       if (speechDetected) {

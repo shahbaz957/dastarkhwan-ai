@@ -20,7 +20,15 @@ import {
   cancelStreamingTts,
   endStreamingTts,
 } from "@/features/voice/ttsStream";
+import {
+  appendSyncedChunkAudio,
+  beginSyncedChunk,
+  cancelSyncedChunkTts,
+  endSyncedChunk,
+  waitSyncedChunkPlayback,
+} from "@/features/voice/syncedChunkTts";
 import { speakText } from "@/features/voice/tts";
+import { cancelQueuedSpeech, speakTextQueued } from "@/features/voice/ttsQueue";
 import { sendChatWebSocket, type AgentActivityStep } from "@/lib/chatWs";
 import type {
   Cart,
@@ -372,7 +380,10 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
         reply_language: toApiSpeechLang(readVoiceOutputLang()),
       } as const;
 
-      const applyChatResponse = (res: Awaited<ReturnType<typeof api.sendChat>>) => {
+      let streamingAssistId: string | null = null;
+      let usedSyncedChunks = false;
+
+      const applyChatMeta = (res: Awaited<ReturnType<typeof api.sendChat>>) => {
         if (res.session_id && res.session_id !== sid) {
           setSessionId(res.session_id);
           localStorage.setItem(STORAGE_KEYS.sessionId, res.session_id);
@@ -402,28 +413,13 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
           setRecoveredSession(true);
         }
 
-        setLastReplyText(res.reply_text);
-        setLastReplySeq((n) => n + 1);
-
-        const botMsg: ChatMessage = {
-          id: `a_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-          role: "assistant",
-          text: res.reply_text,
-          timestamp: new Date().toISOString(),
-          handoff: res.handoff,
-          handoff_reason: res.handoff_reason,
-          needs_confirmation: res.needs_confirmation,
-          eta_minutes: res.eta_minutes,
-          scheduled_for: res.scheduled_for,
-        };
-        setMessages((prev) => [...prev, botMsg]);
-
         if (api.isTrackableOrderId(res.order_id)) {
+          const orderId = res.order_id;
           setTrackedOrders((prev) => {
-            if (prev.some((o) => o.order_id === res.order_id)) return prev;
+            if (prev.some((o) => o.order_id === orderId)) return prev;
             return [
               {
-                order_id: res.order_id,
+                order_id: orderId,
                 status: res.order_status || "placed",
                 eta_minutes: res.eta_minutes ?? null,
                 scheduled_for: res.scheduled_for ?? null,
@@ -437,20 +433,59 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
         }
       };
 
+      const applyChatResponse = (res: Awaited<ReturnType<typeof api.sendChat>>) => {
+        applyChatMeta(res);
+        setLastReplyText(res.reply_text);
+        setLastReplySeq((n) => n + 1);
+
+        const meta = {
+          handoff: res.handoff,
+          handoff_reason: res.handoff_reason,
+          needs_confirmation: res.needs_confirmation,
+          eta_minutes: res.eta_minutes,
+          scheduled_for: res.scheduled_for,
+        };
+
+        if (streamingAssistId) {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === streamingAssistId
+                ? { ...m, text: res.reply_text, ...meta }
+                : m
+            )
+          );
+          streamingAssistId = null;
+          return;
+        }
+
+        const botMsg: ChatMessage = {
+          id: `a_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          role: "assistant",
+          text: res.reply_text,
+          timestamp: new Date().toISOString(),
+          ...meta,
+        };
+        setMessages((prev) => [...prev, botMsg]);
+      };
+
       const clearAgentTurn = () => {
         cancelStreamingTts();
+        cancelSyncedChunkTts();
+        cancelQueuedSpeech();
         setAgentSteps([]);
         setAgentTurnStartedAt(null);
         setVoiceActivityPhase("idle");
       };
 
-      const runVoiceReply = (replyText: string) => {
+      const runVoiceReply = (replyText: string, queued = false) => {
         if (channel !== "voice" || !replyText.trim()) return;
         const ttsLang = readVoiceOutputLang();
         setVoiceActivityPhase("preparing");
-        void speakText(replyText, ttsLang, {
-          onStartPlay: () => setVoiceActivityPhase("playing"),
-        }).finally(clearAgentTurn);
+        const onStartPlay = () => setVoiceActivityPhase("playing");
+        const play = queued
+          ? speakTextQueued(replyText, ttsLang, { onStartPlay })
+          : speakText(replyText, ttsLang, { onStartPlay });
+        void play.then(() => setVoiceActivityPhase("playing")).finally(clearAgentTurn);
       };
 
       try {
@@ -458,14 +493,109 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
 
         let usedWsTts = false;
         let wsTtsFailed = false;
+        let lastTtsOkIndex = -1;
         if (!api.USE_MOCKS) {
           try {
             res = await sendChatWebSocket(chatPayload, {
               onStep: upsertAgentStep,
+              onReplyMeta: (meta) => {
+                applyChatMeta(meta as Awaited<ReturnType<typeof api.sendChat>>);
+                streamingAssistId = `a_${Date.now()}_stream`;
+                setMessages((prev) => [
+                  ...prev,
+                  {
+                    id: streamingAssistId!,
+                    role: "assistant",
+                    text: "",
+                    timestamp: new Date().toISOString(),
+                    handoff: meta.handoff,
+                    handoff_reason: meta.handoff_reason ?? undefined,
+                    needs_confirmation: meta.needs_confirmation,
+                    eta_minutes: meta.eta_minutes ?? undefined,
+                    scheduled_for: meta.scheduled_for ?? undefined,
+                  },
+                ]);
+              },
+              onStreamBegin: ({ syncedVoice }) => {
+                usedSyncedChunks = syncedVoice;
+                if (syncedVoice) {
+                  usedWsTts = true;
+                  cancelSyncedChunkTts();
+                }
+              },
+              onTextChunk: (_index, text) => {
+                if (!streamingAssistId || !text) return;
+                setMessages((prev) =>
+                  prev.map((m) => {
+                    if (m.id !== streamingAssistId) return m;
+                    const gap = m.text && !m.text.endsWith(" ") && !text.startsWith(" ") ? " " : "";
+                    return { ...m, text: `${m.text}${gap}${text}` };
+                  })
+                );
+              },
+              onStreamEnd: () => {
+                // Text is complete here; TTS may still follow. Do not clear voice UI yet.
+                if (!usedSyncedChunks && channel === "text") {
+                  clearAgentTurn();
+                }
+              },
+              onReply: (full) => {
+                // Full menu text must appear before slow TTS finishes (reply arrives
+                // after all text_chunks, before tts_* in the text-first protocol).
+                applyChatMeta(full);
+                setLastReplyText(full.reply_text);
+                setLastReplySeq((n) => n + 1);
+                if (streamingAssistId) {
+                  setMessages((prev) =>
+                    prev.map((m) =>
+                      m.id === streamingAssistId
+                        ? {
+                            ...m,
+                            text: full.reply_text,
+                            handoff: full.handoff,
+                            handoff_reason: full.handoff_reason,
+                            needs_confirmation: full.needs_confirmation,
+                            eta_minutes: full.eta_minutes,
+                            scheduled_for: full.scheduled_for,
+                          }
+                        : m
+                    )
+                  );
+                }
+              },
+              onTtsChunkBegin: (index) => {
+                usedWsTts = true;
+                beginSyncedChunk(index);
+                setVoiceActivityPhase(index === 0 ? "preparing" : "playing");
+                upsertAgentStep({
+                  id: "voice",
+                  label: index === 0 ? "Preparing voice reply" : "Speaking",
+                  status: "active",
+                });
+              },
+              onTtsChunk: (data) => {
+                if (usedSyncedChunks) {
+                  appendSyncedChunkAudio(data);
+                  setVoiceActivityPhase("playing");
+                } else {
+                  appendStreamingTtsChunk(data);
+                }
+              },
+              onTtsChunkEnd: (index) => {
+                endSyncedChunk(index);
+                lastTtsOkIndex = index;
+                setVoiceActivityPhase("playing");
+                upsertAgentStep({
+                  id: "voice",
+                  label: "Speaking",
+                  status: "active",
+                });
+              },
               onTtsStreamUsed: () => {
                 usedWsTts = true;
               },
               onTtsBegin: () => {
+                if (usedSyncedChunks) return;
                 usedWsTts = true;
                 setVoiceActivityPhase("preparing");
                 upsertAgentStep({
@@ -475,8 +605,8 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
                 });
                 beginStreamingTts();
               },
-              onTtsChunk: (data) => appendStreamingTtsChunk(data),
               onTtsEnd: () => {
+                if (usedSyncedChunks) return;
                 void endStreamingTts({
                   onStartPlay: () => {
                     setVoiceActivityPhase("playing");
@@ -489,6 +619,7 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
                 }).finally(clearAgentTurn);
               },
               onTtsError: () => {
+                // Keep already-queued Urdu chunks playing; do not cancel into English TTS.
                 wsTtsFailed = true;
               },
             });
@@ -499,11 +630,23 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
           res = await api.sendChat(chatPayload);
         }
 
+        // onReply may already have applied the full bubble; keep cart/meta in sync.
         applyChatResponse(res);
         setChatLoading(false);
-        if (channel === "voice" && (!usedWsTts || wsTtsFailed)) {
-          runVoiceReply(res.reply_text);
-        } else if (channel !== "voice") {
+        if (usedSyncedChunks && !wsTtsFailed) {
+          void waitSyncedChunkPlayback().finally(clearAgentTurn);
+        } else if (usedSyncedChunks && wsTtsFailed) {
+          void waitSyncedChunkPlayback().finally(() => {
+            // Only full HTTP Urdu fallback if nothing played yet (avoids Urdu→English flip).
+            if (lastTtsOkIndex < 0) {
+              runVoiceReply(res.reply_text, true);
+            } else {
+              clearAgentTurn();
+            }
+          });
+        } else if (channel === "voice" && !usedWsTts) {
+          runVoiceReply(res.reply_text, true);
+        } else {
           clearAgentTurn();
         }
       } catch (err) {

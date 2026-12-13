@@ -33,6 +33,7 @@ export function VoiceBridge({
 }: VoiceBridgeProps) {
   const pending = useRef(false);
   const send = useRef(onTranscript);
+  const stopMicRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     send.current = onTranscript;
@@ -44,6 +45,7 @@ export function VoiceBridge({
     onTranscript: async (text, meta) => {
       if (pending.current) return;
       pending.current = true;
+      stopMicRef.current();
       try {
         await send.current(text, meta);
       } finally {
@@ -52,6 +54,10 @@ export function VoiceBridge({
     },
   });
   const { state, error, interim, supported, start, stop, speak, stopSpeaking, clearError } = voice;
+
+  useEffect(() => {
+    stopMicRef.current = stop;
+  }, [stop]);
 
   useEffect(() => {
     onSpeakingChange?.(state === "speaking");
@@ -92,7 +98,9 @@ export function VoiceBridge({
       ? "Listening..."
       : state === "speaking"
         ? "Speaking..."
-        : "Voice";
+        : interim
+          ? "Transcribing..."
+          : "Voice";
 
   return (
     <div className="flex flex-col gap-1">
@@ -101,6 +109,7 @@ export function VoiceBridge({
           type="button"
           disabled={
             !supported ||
+            pending.current ||
             (Boolean(disabled) && state === "idle" && !agentVoiceBusy)
           }
           onClick={handleMainButton}

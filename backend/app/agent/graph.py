@@ -13,6 +13,10 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.agent.clarify import clarify_node
 from app.agent.confirm import confirm_node
 from app.agent.handoff import handoff_node
+from app.agent.routing_helpers import (
+    is_correction_during_confirmation,
+    wants_confirm_route,
+)
 from app.agent.evaluator import evaluate_order
 from app.agent.order_node import order_node
 from app.agent.router import router_node

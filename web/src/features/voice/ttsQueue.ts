@@ -43,7 +43,7 @@ let queueToken = 0;
 export async function speakTextQueued(
   text: string,
   lang: string,
-  opts?: { apiBase?: string }
+  opts?: { apiBase?: string; onStartPlay?: () => void }
 ): Promise<void> {
   const apiBase = opts?.apiBase ?? (USE_MOCKS ? undefined : API_BASE_URL);
   const token = ++queueToken;
@@ -52,9 +52,19 @@ export async function speakTextQueued(
   const parts = splitUtterances(prepareForSpeech(text, lang));
   if (parts.length === 0) return;
 
+  let started = false;
+  const markStart = () => {
+    if (!started) {
+      started = true;
+      opts?.onStartPlay?.();
+    }
+  };
+
   if (!apiBase) {
+    // Browser path only when mocks / no API — Urdu may sound wrong without neural TTS.
     for (const part of parts) {
       if (token !== queueToken) return;
+      markStart();
       await speakText(part, lang, opts);
     }
     return;
@@ -66,10 +76,18 @@ export async function speakTextQueued(
     const blobPromise = nextPrefetch ?? fetchSpeakBlob(parts[i], lang, apiBase);
     nextPrefetch =
       i + 1 < parts.length ? fetchSpeakBlob(parts[i + 1], lang, apiBase) : null;
-    const blob = await blobPromise;
+    let blob = await blobPromise;
+    if (!blob) {
+      // One retry — concurrent WS TTS often causes a transient 502.
+      await new Promise((r) => setTimeout(r, 400));
+      blob = await fetchSpeakBlob(parts[i], lang, apiBase);
+    }
     if (token !== queueToken) return;
-    if (blob) await playBlob(blob);
-    else await speakText(parts[i], lang, opts);
+    if (blob) {
+      markStart();
+      await playBlob(blob);
+    }
+    // Skip browser English fallback for Urdu when neural TTS fails.
   }
 }
 

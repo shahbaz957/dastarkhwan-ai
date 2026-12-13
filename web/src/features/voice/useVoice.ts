@@ -5,6 +5,7 @@ import { DEEPGRAM_KEY, startDeepgram, type DgSession } from "./deepgramStt";
 import { startBackendStt, type BackendSttSession } from "./backendStt";
 import { cancelSpeech, speakText, ttsSupported } from "./tts";
 import { isStreamingTtsActive } from "./ttsStream";
+import { isSyncedChunkPlaybackActive } from "./syncedChunkTts";
 import { API_BASE_URL, USE_MOCKS } from "@/lib/api";
 
 export type VoiceState = "idle" | "listening" | "speaking";
@@ -130,11 +131,20 @@ export function useVoice({ onTranscript, sttLang = "ur-PK", ttsLang = "ur-PK", e
       }
       setInterim(interimText.trim());
       const text = finalText.trim();
-      if (!text) return;
+      if (!text) {
+        if (!interimText.trim() && backendRef.current === null && !micOn.current) {
+          setError("I didn't catch that. Tap Voice and try again.");
+        }
+        return;
+      }
       if (speaking.current && isEcho(text)) return;
       const meta = { interrupted: interrupted.current };
       interrupted.current = false;
       setInterim("");
+      micOn.current = false;
+      backendRef.current?.stop();
+      backendRef.current = null;
+      refresh();
       cbTranscript.current(text, meta);
     };
   }, [bargeIn]);
@@ -248,27 +258,27 @@ export function useVoice({ onTranscript, sttLang = "ur-PK", ttsLang = "ur-PK", e
       void startBackendStt({
         apiBase: API_BASE_URL,
         lang,
-        isSpeaking: () => speaking.current || isStreamingTtsActive(),
+        singleUtterance: true,
+        isSpeaking: () =>
+          speaking.current || isStreamingTtsActive() || isSyncedChunkPlaybackActive(),
         onSpeechStart: () => {
           if (speaking.current && Date.now() - speakStart.current > 500) {
             bargeIn();
           }
         },
+        onUtteranceEnd: () => {
+          micOn.current = false;
+          refresh();
+        },
         onResult: (f, i) => handleResultRef.current(f, i),
         onError: (code, message) => {
           backendRef.current?.stop();
           backendRef.current = null;
+          micOn.current = false;
+          setInterim("");
           logFailure("error", `backend:${code}`);
-          if (code === "not-allowed" || code === "audio-capture") {
-            micOn.current = false;
-            setError(`${message} You can still type your order.`);
-            refresh();
-            return;
-          }
-          if (micOn.current) {
-            setError(`${message} Using browser voice instead.`);
-            startBrowserRef.current();
-          }
+          setError(`${message} You can still type your order.`);
+          refresh();
         },
       }).then((session) => {
         if (!session) return;
