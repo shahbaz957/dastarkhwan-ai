@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import json
 from typing import Any, Callable, Iterator
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
@@ -41,6 +42,7 @@ def _system_prompt(reply_language: str) -> str:
         "When the customer wants to change an order they already placed, call begin_order_edit first "
         "(then update_item/add_item). confirm_order must update that same order — never create a duplicate.\n"
         "Only call confirm_order when the customer clearly confirms and the cart is non-empty.\n"
+        "For quantity SET commands use update_item, never add_item. For unclear speech ask the customer to clarify, never invent an item.\n"
         "After confirm_order succeeds, tell them the order_id (unchanged on edits), total, and ETA.\n"
         "For long menu lists use Markdown: section headings (**Mains**), bullet lines (- item — Rs price), blank lines between sections.\n"
         "Use tools for cancel/status, reservations (set_customer then book_reservation), staff handoff, "
@@ -79,6 +81,56 @@ def run_ordering_turn(
     tools = build_ordering_tools(ctx)
     tools_by_name = {t.name: t for t in tools}
 
+    # Keep explicit multilingual cart operations out of the probabilistic router.
+    from app.agent.confirm import is_explicit_confirmation
+    from app.agent.evaluator import parse_quantity_edit, resolve_quantity_edit
+    from app.agent.graph import _is_cancel_cart, _is_cancel_question, _is_cancel_by_id, _is_cart_only
+    from app.models import MenuItemModel
+    import re
+
+    lang = normalize_reply_language(reply_language or "en")
+    urdu = lang == "ur"
+    explicit_cancel = _is_cancel_cart(message) or _is_cancel_by_id(message)
+    cancel_question = _is_cancel_question(message)
+    edit = parse_quantity_edit(message)
+    has_cart = bool(ctx.cart.get("items"))
+    forced_reply = None
+    if cancel_question:
+        forced_reply = "کیا آپ آرڈر منسوخ کرنا چاہتے ہیں؟" if urdu else "Do you want to cancel your order? Say 'Cancel my order' to confirm."
+    elif explicit_cancel:
+        if (has_cart and not _is_cancel_by_id(message)) or _is_cart_only(message):
+            ctx.cart = dict(EMPTY_CART)
+            ctx.state.update({"needs_confirmation": False, "editing_order_id": None, "scheduled_for": None, "eta_minutes": None, "recovery_verification_pending": False, "recovered_session": False})
+            forced_reply = "آپ کا موجودہ کارٹ خالی کر دیا گیا ہے۔ کوئی نیا آرڈر نہیں دیا گیا۔" if urdu else "Your pending cart has been cancelled. No new order was placed."
+        elif has_cart:
+            forced_reply = "You have a pending cart. Cancel the placed order from My Orders instead."
+        else:
+            match = re.search(r"\bord_[a-zA-Z0-9]+\b", message)
+            result = json.loads(tools_by_name["cancel_order"].invoke({"order_id": match.group(0) if match else None}))
+            if result.get("ok"):
+                oid = result.get("order_id") or ctx.last_order_id
+                forced_reply = f"آرڈر {oid} منسوخ ہو گیا ہے۔" if urdu else f"Order {oid} is cancelled."
+            else:
+                forced_reply = str(result.get("error") or "I could not cancel that order.")
+    elif has_cart and is_explicit_confirmation(message):
+        result = json.loads(tools_by_name["confirm_order"].invoke({"confirm": True}))
+        if result.get("ok"):
+            oid, total, eta = result["order_id"], result.get("total", 0), result.get("eta_minutes") or 25
+            forced_reply = (f"آپ کا آرڈر کنفرم ہو گیا ہے! آرڈر نمبر {oid}، کل بل {total:,} روپے، تقریباً {eta} منٹ۔" if urdu else f"Your order is confirmed! Order ID {oid}. Total Rs {total:,}. Ready in about {eta} minutes.")
+        else:
+            forced_reply = str(result.get("error") or "I could not confirm the order. Your cart has not changed.")
+    elif edit is not None and has_cart:
+        target = resolve_quantity_edit(edit, db.query(MenuItemModel).all())
+        if not target or not 1 <= target[1] <= 20 or sum(line.get("item_id") == target[0] for line in ctx.cart.get("items", [])) != 1:
+            forced_reply = "Please specify one existing item and a quantity from 1 to 20."
+        else:
+            result = json.loads(tools_by_name["update_item"].invoke({"item": target[0], "qty": target[1]}))
+            if result.get("ok"):
+                total = ctx.cart.get("total", 0)
+                forced_reply = f"مقدار {target[1]} کر دی گئی ہے۔ کل بل {total:,} روپے ہے۔ کیا میں آرڈر کنفرم کر دوں؟" if urdu else f"Updated quantity to {target[1]}. Total is Rs {total:,}. Shall I confirm?"
+            else:
+                forced_reply = "I could not update that quantity. Your cart has not changed."
+
     history = list(blob.get("messages") or [])
     lc_messages: list[Any] = [SystemMessage(content=_system_prompt(reply_language or "en"))]
     for turn in history[-12:]:
@@ -92,46 +144,53 @@ def run_ordering_turn(
     lc_messages.append(HumanMessage(content=message))
     step("thinking", "Understanding what you need")
 
-    llm = get_llm(temperature=0.0).bind_tools(tools)
-    reply_text = ""
-    max_iters = 6
-
-    for _ in range(max_iters):
-        ai: AIMessage = llm.invoke(lc_messages)  # type: ignore[assignment]
-        lc_messages.append(ai)
-        tool_calls = getattr(ai, "tool_calls", None) or []
-        if not tool_calls:
-            reply_text = (ai.content or "").strip() if isinstance(ai.content, str) else str(ai.content or "")
-            break
-
-        for call in tool_calls:
-            name = call.get("name") or ""
-            args = call.get("args") or {}
-            call_id = call.get("id") or name
-            step("tool", f"Using {name.replace('_', ' ')}")
-            tool = tools_by_name.get(name)
-            if tool is None:
-                result = f'{{"ok": false, "error": "Unknown tool {name}"}}'
-            else:
-                try:
-                    result = tool.invoke(args)
-                except Exception as exc:
-                    result = _safe_tool_error(exc)
-            if not isinstance(result, str):
-                result = str(result)
-            lc_messages.append(ToolMessage(content=result, tool_call_id=call_id))
+    if forced_reply is not None:
+        reply_text = forced_reply
     else:
-        # exhausted tool loop — ask model for a final spoken reply without tools
-        step("reply", "Composing reply")
-        final = get_llm(temperature=0.0).invoke(
-            lc_messages
-            + [
-                HumanMessage(
-                    content="Give the customer a short final reply now based on the tool results. No more tools."
-                )
-            ]
-        )
-        reply_text = (final.content or "").strip() if isinstance(final.content, str) else str(final.content or "")
+        llm = get_llm(temperature=0.0).bind_tools(tools)
+        reply_text = ""
+        max_iters = 6
+
+        for _ in range(max_iters):
+            ai: AIMessage = llm.invoke(lc_messages)  # type: ignore[assignment]
+            lc_messages.append(ai)
+            tool_calls = getattr(ai, "tool_calls", None) or []
+            if not tool_calls:
+                reply_text = (ai.content or "").strip() if isinstance(ai.content, str) else str(ai.content or "")
+                break
+
+            for call in tool_calls:
+                name = call.get("name") or ""
+                args = call.get("args") or {}
+                call_id = call.get("id") or name
+                step("tool", f"Using {name.replace('_', ' ')}")
+                tool = tools_by_name.get(name)
+                if name == "confirm_order" and (not has_cart or not is_explicit_confirmation(message)):
+                    result = '{"ok": false, "error": "Ask for explicit confirmation before placing an order"}'
+                elif name == "cancel_order" and (not explicit_cancel or has_cart):
+                    result = '{"ok": false, "error": "Ask for explicit cancellation or clear the pending cart first"}'
+                elif tool is None:
+                    result = f'{{"ok": false, "error": "Unknown tool {name}"}}'
+                else:
+                    try:
+                        result = tool.invoke(args)
+                    except Exception as exc:
+                        result = _safe_tool_error(exc)
+                if not isinstance(result, str):
+                    result = str(result)
+                lc_messages.append(ToolMessage(content=result, tool_call_id=call_id))
+        else:
+            # exhausted tool loop — ask model for a final spoken reply without tools
+            step("reply", "Composing reply")
+            final = get_llm(temperature=0.0).invoke(
+                lc_messages
+                + [
+                    HumanMessage(
+                        content="Give the customer a short final reply now based on the tool results. No more tools."
+                    )
+                ]
+            )
+            reply_text = (final.content or "").strip() if isinstance(final.content, str) else str(final.content or "")
 
     if not reply_text:
         reply_text = _fallback_reply(ctx, reply_language or "en")
@@ -226,10 +285,11 @@ def _safe_tool_error(exc: Exception) -> str:
 
 def _fallback_reply(ctx: OrderingContext, reply_language: str) -> str:
     lang = normalize_reply_language(reply_language)
-    if ctx.last_order_id:
+    if ctx.last_order_id and not ctx.cart.get("items"):
+        status = ctx.last_order_status or "unknown"
         if lang == "en":
-            return f"Your order {ctx.last_order_id} is confirmed."
-        return f"آپ کا آرڈر {ctx.last_order_id} کنفرم ہو گیا ہے۔"
+            return f"Your last order {ctx.last_order_id} has status {status}."
+        return f"آپ کے پچھلے آرڈر {ctx.last_order_id} کی حالت {status} ہے۔"
     if ctx.cart.get("items"):
         total = ctx.cart.get("total", 0)
         if lang == "en":
