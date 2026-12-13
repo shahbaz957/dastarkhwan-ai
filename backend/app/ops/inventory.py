@@ -5,6 +5,7 @@ from math import ceil
 from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.models import (
     IngredientModel,
@@ -81,14 +82,17 @@ def _block_dishes(db: Session, ingredient: IngredientModel, reason: str) -> None
         # Preserve manual sold-out states; only mark items this service actually blocks.
         if not item.available and not any_prior_inventory_block and existing is None:
             continue
-        if existing is None:
-            db.add(
-                InventoryBlockModel(
-                    menu_item_id=item.id,
-                    ingredient_id=ingredient.ingredient_id,
-                    reason=reason,
-                )
+        if db.get_bind().dialect.name == "postgresql":
+            stmt = pg_insert(InventoryBlockModel).values(
+                menu_item_id=item.id, ingredient_id=ingredient.ingredient_id, reason=reason
             )
+            db.execute(stmt.on_conflict_do_update(
+                constraint="uq_inventory_block_item_ingredient", set_={"reason": reason}
+            ))
+        elif existing is None:
+            db.add(InventoryBlockModel(menu_item_id=item.id,
+                                       ingredient_id=ingredient.ingredient_id, reason=reason))
+            db.flush()
         else:
             existing.reason = reason
         item.available = False
@@ -96,7 +100,7 @@ def _block_dishes(db: Session, ingredient: IngredientModel, reason: str) -> None
 
 def _unblock_dishes_for_ingredient(db: Session, ingredient: IngredientModel) -> None:
     for item in _find_menu_items_for_ingredient(db, ingredient.ingredient_id):
-        (
+        removed = (
             db.query(InventoryBlockModel)
             .filter(
                 InventoryBlockModel.menu_item_id == item.id,
@@ -109,7 +113,7 @@ def _unblock_dishes_for_ingredient(db: Session, ingredient: IngredientModel) -> 
             .filter(InventoryBlockModel.menu_item_id == item.id)
             .first()
         )
-        if remaining is None:
+        if removed and remaining is None:
             item.available = True
 
 
@@ -202,7 +206,7 @@ def _refresh_ingredient_state(db: Session, ingredient: IngredientModel) -> None:
 
 def refresh_expiry_alerts(db: Session, *, today: date | None = None) -> None:
     today = today or _local_today()
-    for ingredient in db.query(IngredientModel).all():
+    for ingredient in db.query(IngredientModel).order_by(IngredientModel.ingredient_id).with_for_update().all():
         if not ingredient.expiry_date:
             continue
         try:
@@ -210,6 +214,13 @@ def refresh_expiry_alerts(db: Session, *, today: date | None = None) -> None:
         except ValueError:
             continue
         days_left = (expiry - today).days
+        if days_left >= 0 and ingredient.stock > 0:
+            _unblock_dishes_for_ingredient(db, ingredient)
+        if days_left > 2:
+            db.query(InventoryAlertModel).filter(
+                InventoryAlertModel.type == "expiry",
+                InventoryAlertModel.ingredient_id == ingredient.ingredient_id,
+            ).delete(synchronize_session=False)
         if days_left <= 2:
             if days_left < 0:
                 message = f"{ingredient.name} expired on {expiry.isoformat()}"
@@ -320,10 +331,13 @@ def deduct_order_inventory(order: OrderModel, db: Session) -> None:
             requirements[ingredient_id] = requirements.get(ingredient_id, 0.0) + recipe_qty * line.qty
 
     ingredients: dict[str, IngredientModel] = {}
-    for ingredient_id, needed in requirements.items():
-        ingredient = db.query(IngredientModel).filter(IngredientModel.ingredient_id == ingredient_id).first()
+    locked = {row.ingredient_id: row for row in db.query(IngredientModel).order_by(IngredientModel.ingredient_id).with_for_update().all()}
+    for ingredient_id, needed in sorted(requirements.items()):
+        ingredient = locked.get(ingredient_id)
         if ingredient is None:
             raise ValueError(f"Recipe ingredient is missing from inventory: {ingredient_id}")
+        if ingredient.expiry_date and ingredient.expiry_date < _local_today().isoformat():
+            raise InsufficientStockError(f"{ingredient.name} has expired")
         if ingredient.stock < needed:
             raise InsufficientStockError(
                 f"Insufficient {ingredient.name}: need {needed:g} {ingredient.unit}, "
