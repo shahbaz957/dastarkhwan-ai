@@ -58,6 +58,10 @@ export default function ChatPage() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, chatLoading]);
 
+  useEffect(() => {
+    if (voiceActivityPhase === "idle") setSpeaking(false);
+  }, [voiceActivityPhase]);
+
   const handleVoiceRating = async (rating: number, tags: string[] = []) => {
     const targetOrder = trackedOrders[0];
     if (!targetOrder) {
@@ -342,6 +346,10 @@ export default function ChatPage() {
             sttLang={voiceInputLang}
             ttsLang={voiceOutputLang}
             disabled={chatLoading}
+            agentVoiceBusy={
+              voiceActivityPhase === "preparing" ||
+              voiceActivityPhase === "playing"
+            }
             onSpeakingChange={setSpeaking}
             playReplyTts={false}
             onTranscript={(text, opts) =>

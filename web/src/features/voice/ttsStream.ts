@@ -60,7 +60,6 @@ export function beginStreamingTts(): void {
     objectUrl: null,
     audio: null,
   };
-  streamingActive = true;
   active.playPromise = new Promise<void>((resolve) => {
     active!.resolvePlay = resolve;
   });
@@ -97,6 +96,7 @@ export async function endStreamingTts(opts?: { onStartPlay?: () => void }): Prom
   const audio = new Audio(url);
   state.audio = audio;
 
+  streamingActive = true;
   opts?.onStartPlay?.();
 
   await new Promise<void>((resolve) => {

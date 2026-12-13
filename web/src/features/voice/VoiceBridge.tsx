@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef } from "react";
 import type { VoiceInputLang, VoiceOutputLang } from "./languagePrefs";
+import { cancelStreamingTts } from "./ttsStream";
 import { useVoice } from "./useVoice";
 
 type VoiceBridgeProps = {
@@ -14,6 +15,8 @@ type VoiceBridgeProps = {
   onSpeakingChange?: (speaking: boolean) => void;
   /** When false, parent plays TTS (e.g. sentence queue after WebSocket reply). */
   playReplyTts?: boolean;
+  /** Parent TTS (WebSocket stream) — show Stop + block duplicate pending */
+  agentVoiceBusy?: boolean;
   disabled?: boolean;
 };
 
@@ -25,6 +28,7 @@ export function VoiceBridge({
   onTranscript,
   onSpeakingChange,
   playReplyTts = true,
+  agentVoiceBusy = false,
   disabled,
 }: VoiceBridgeProps) {
   const pending = useRef(false);
@@ -42,7 +46,7 @@ export function VoiceBridge({
       pending.current = true;
       try {
         await send.current(text, meta);
-      } catch {
+      } finally {
         pending.current = false;
       }
     },
@@ -55,7 +59,7 @@ export function VoiceBridge({
 
   useEffect(() => {
     if (!playReplyTts) {
-      if (pending.current && lastReplyText) pending.current = false;
+      pending.current = false;
       return;
     }
     if (pending.current && lastReplyText) {
@@ -64,15 +68,23 @@ export function VoiceBridge({
     }
   }, [lastReplyText, lastReplySeq, speak, playReplyTts]);
 
+  const resetVoice = () => {
+    pending.current = false;
+    cancelStreamingTts();
+    stopSpeaking();
+    stop();
+  };
+
   const handleMainButton = () => {
-    if (state === "idle") {
+    if (state === "idle" && !agentVoiceBusy) {
       start();
     } else {
-      pending.current = false;
-      stopSpeaking();
-      stop();
+      resetVoice();
     }
   };
+
+  const showStop =
+    state === "speaking" || state === "listening" || agentVoiceBusy;
 
   const label = !supported
     ? "Voice N/A"
@@ -87,7 +99,10 @@ export function VoiceBridge({
       <div className="flex items-center gap-2">
         <button
           type="button"
-          disabled={!supported || (Boolean(disabled) && state === "idle")}
+          disabled={
+            !supported ||
+            (Boolean(disabled) && state === "idle" && !agentVoiceBusy)
+          }
           onClick={handleMainButton}
           className={`flex h-10 items-center gap-2 rounded-md px-4 text-xs font-semibold text-white shadow-xs transition-colors disabled:opacity-50 ${
             state === "listening"
@@ -101,13 +116,27 @@ export function VoiceBridge({
           </svg>
           <span>{label}</span>
         </button>
-        {state === "speaking" && (
+        {showStop && (
           <button
             type="button"
-            onClick={stopSpeaking}
-            className="h-10 rounded-md border border-border-warm bg-surface-soft px-3.5 text-xs font-medium text-ink-muted hover:bg-border-subtle"
+            onClick={resetVoice}
+            className="h-10 rounded-md border border-border-warm bg-surface-soft px-3.5 text-xs font-medium text-ink hover:bg-border-subtle"
           >
             Stop
+          </button>
+        )}
+        {(error || agentVoiceBusy) && (
+          <button
+            type="button"
+            onClick={() => {
+              clearError();
+              resetVoice();
+              if (!disabled) start();
+            }}
+            className="h-10 rounded-md border border-border-warm bg-canvas px-3.5 text-xs font-medium text-terracotta hover:bg-brand-soft"
+            title="Restart voice (mic + playback)"
+          >
+            Refresh
           </button>
         )}
       </div>

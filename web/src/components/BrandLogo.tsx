@@ -18,9 +18,10 @@ export function BrandLogo({
   priority = false,
 }: BrandLogoProps) {
   if (variant === "navbar") {
+    const iconSize = "h-11 w-11 sm:h-12 sm:w-12";
     return (
       <span
-        className={cn("flex min-w-0 items-center gap-2.5 sm:gap-3", className)}
+        className={cn("flex shrink-0 items-center gap-2.5 sm:gap-3", className)}
       >
         <Image
           src={DASTARKHWAN_ICON}
@@ -28,17 +29,23 @@ export function BrandLogo({
           width={52}
           height={52}
           priority={priority}
-          className="h-11 w-11 shrink-0 rounded-md sm:h-12 sm:w-12"
+          className={cn("shrink-0 rounded-md", iconSize)}
         />
-        <span className="min-w-0 leading-none">
-          <span className="block font-bold tracking-tight text-[#0E3B2E] text-[1.35rem] sm:text-[1.55rem] md:text-[1.75rem]">
+        {/* Same vertical size as icon; width grows with text (no truncate) */}
+        <span
+          className={cn(
+            "flex w-auto flex-col justify-center gap-0.5",
+            "h-11 sm:h-12"
+          )}
+        >
+          <span className="whitespace-nowrap font-bold leading-none tracking-tight text-[#0E3B2E] text-[1.05rem] sm:text-[1.15rem]">
             Dastarkhwan
           </span>
-          <span className="mt-1 flex flex-wrap items-baseline gap-x-2">
-            <span className="text-sm font-bold tracking-[0.28em] text-[#EA580C] sm:text-base">
+          <span className="flex items-baseline gap-1.5 leading-none whitespace-nowrap">
+            <span className="text-[10px] font-bold tracking-[0.22em] text-[#EA580C] sm:text-[11px]">
               AI
             </span>
-            <span className="hidden text-[11px] font-medium text-stone-500 sm:inline sm:text-xs">
+            <span className="hidden text-[9px] font-medium text-stone-600 md:inline sm:text-[10px]">
               order in your language
             </span>
           </span>

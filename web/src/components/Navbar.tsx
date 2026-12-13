@@ -17,35 +17,35 @@ const NAV_LINKS = [
 ] as const;
 
 function NavIcon({ name }: { name: (typeof NAV_LINKS)[number]["icon"] }) {
-  const cls = "h-3.5 w-3.5 shrink-0";
+  const cls = "h-4 w-4 shrink-0 sm:h-[1.125rem] sm:w-[1.125rem]";
   switch (name) {
     case "home":
       return (
-        <svg className={cls} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+        <svg className={cls} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1v-9.5z" />
         </svg>
       );
     case "menu":
       return (
-        <svg className={cls} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+        <svg className={cls} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M8 3v7a2 2 0 01-2 2H5m3-9v18M5 3v4a2 2 0 002 2m9-6v18m0-18c2 0 3 2 3 5s-1 5-3 5" />
         </svg>
       );
     case "chat":
       return (
-        <svg className={cls} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+        <svg className={cls} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M8 10h8M8 14h5m-9 6l1.5-4.5A8 8 0 1112 20a7.9 7.9 0 01-3.5-.8L4 20z" />
         </svg>
       );
     case "orders":
       return (
-        <svg className={cls} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+        <svg className={cls} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M9 5h6m-6 4h6m-6 4h4M6 3h12a1 1 0 011 1v17l-3-2-3 2-3-2-3 2V4a1 1 0 011-1z" />
         </svg>
       );
     case "reserve":
       return (
-        <svg className={cls} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+        <svg className={cls} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M8 3v3m8-3v3M4 9h16M5 5h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1z" />
         </svg>
       );
@@ -67,15 +67,15 @@ function NavLink({
     <Link
       href={link.href}
       className={cn(
-        "inline-flex shrink-0 items-center gap-1.5 rounded-md px-3.5 py-2 text-xs font-semibold transition-colors",
+        "inline-flex shrink-0 items-center gap-2 rounded-md px-3.5 py-2 text-sm font-semibold transition-colors",
         mobile
           ? active
             ? "bg-brand-soft text-terracotta"
-            : "bg-canvas text-ink-muted"
+            : "bg-canvas text-ink"
           : active
             ? "bg-brand-soft text-terracotta"
-            : "text-ink-muted hover:bg-canvas hover:text-ink",
-        mobile && "py-1.5 px-3"
+            : "text-ink hover:bg-canvas hover:text-ink-hover",
+        mobile && "py-2 px-3 text-xs sm:text-sm"
       )}
     >
       <NavIcon name={link.icon} />
@@ -107,10 +107,7 @@ export function Navbar() {
   return (
     <header className="sticky top-0 z-30 border-b border-border-warm bg-surface/95 backdrop-blur-sm">
       <div className={cn(PAGE_SHELL_CLASS, "flex items-center justify-between gap-2 py-2.5 sm:gap-3 sm:py-3")}>
-        <Link
-          href="/"
-          className="flex min-w-0 flex-1 items-center pr-2 md:flex-initial md:max-w-none"
-        >
+        <Link href="/" className="flex shrink-0 items-center pr-2">
           <BrandLogo variant="navbar" priority />
           <span className="sr-only">Dastarkhwan AI · Lahore</span>
         </Link>

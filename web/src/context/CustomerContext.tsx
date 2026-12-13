@@ -17,6 +17,7 @@ import {
 import {
   appendStreamingTtsChunk,
   beginStreamingTts,
+  cancelStreamingTts,
   endStreamingTts,
 } from "@/features/voice/ttsStream";
 import { speakText } from "@/features/voice/tts";
@@ -434,6 +435,7 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
       };
 
       const clearAgentTurn = () => {
+        cancelStreamingTts();
         setAgentSteps([]);
         setAgentTurnStartedAt(null);
         setVoiceActivityPhase("idle");
