@@ -76,11 +76,8 @@ def is_affirmative_confirmation(msg: str) -> bool:
     for pattern in _AFFIRMATIVE_PHRASES:
         if re.search(pattern, raw, re.IGNORECASE):
             return True
-    if "confirm" in lowered and not any(
-        w in lowered for w in ("change", "بدل", "remove", "hata", "نکال")
-    ):
-        return True
-    return any(kw in lowered for kw in _AFFIRMATIVE_KEYWORDS)
+    from app.agent.confirm import is_explicit_confirmation
+    return is_explicit_confirmation(msg)
 
 
 def is_correction_during_confirmation(msg: str) -> bool:
