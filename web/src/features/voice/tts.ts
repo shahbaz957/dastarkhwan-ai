@@ -142,4 +142,5 @@ export function cancelSpeech(): void {
   if (typeof window !== "undefined" && "speechSynthesis" in window) {
     window.speechSynthesis.cancel();
   }
+  void import("./ttsStream").then((m) => m.cancelStreamingTts());
 }

@@ -1,5 +1,6 @@
 import { API_BASE_URL, USE_MOCKS } from "@/lib/api";
 import { cancelSpeech, prepareForSpeech, speakText } from "./tts";
+import { cancelStreamingTts } from "./ttsStream";
 
 function splitUtterances(text: string): string[] {
   const parts =
@@ -74,5 +75,6 @@ export async function speakTextQueued(
 
 export function cancelQueuedSpeech(): void {
   queueToken++;
+  cancelStreamingTts();
   cancelSpeech();
 }

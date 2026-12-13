@@ -14,6 +14,11 @@ import {
   readVoiceOutputLang,
   toApiSpeechLang,
 } from "@/features/voice/languagePrefs";
+import {
+  appendStreamingTtsChunk,
+  beginStreamingTts,
+  endStreamingTts,
+} from "@/features/voice/ttsStream";
 import { speakTextQueued } from "@/features/voice/ttsQueue";
 import { sendChatWebSocket, type AgentActivityStep } from "@/lib/chatWs";
 import type {
@@ -424,13 +429,32 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
       try {
         let res: Awaited<ReturnType<typeof api.sendChat>>;
 
+        let usedWsTts = false;
+        let wsTtsFailed = false;
+        const finishVoiceUi = () => {
+          setVoiceActivityPhase("idle");
+          window.setTimeout(() => setAgentSteps([]), 600);
+        };
+
         if (!api.USE_MOCKS) {
           try {
             res = await sendChatWebSocket(chatPayload, {
               onStep: (step) => setAgentSteps((prev) => [...prev, step]),
-              onTtsBegin: () => setVoiceActivityPhase("preparing"),
-              onTtsEnd: () =>
-                setVoiceActivityPhase((p) => (p === "playing" ? "playing" : "idle")),
+              onTtsStreamUsed: () => {
+                usedWsTts = true;
+              },
+              onTtsBegin: () => {
+                usedWsTts = true;
+                setVoiceActivityPhase("playing");
+                beginStreamingTts();
+              },
+              onTtsChunk: (data) => appendStreamingTtsChunk(data),
+              onTtsEnd: () => {
+                void endStreamingTts().finally(finishVoiceUi);
+              },
+              onTtsError: () => {
+                wsTtsFailed = true;
+              },
             });
           } catch {
             res = await api.sendChat(chatPayload);
@@ -441,7 +465,9 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
 
         applyChatResponse(res);
         setChatLoading(false);
-        runVoiceReply(res.reply_text);
+        if (channel === "voice" && (!usedWsTts || wsTtsFailed)) {
+          runVoiceReply(res.reply_text);
+        }
       } catch (err) {
         setChatError(
           err instanceof Error

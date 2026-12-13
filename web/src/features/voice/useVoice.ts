@@ -4,6 +4,7 @@ import { getRecognitionCtor, type SpeechRecognitionLike } from "./speechRecognit
 import { DEEPGRAM_KEY, startDeepgram, type DgSession } from "./deepgramStt";
 import { startBackendStt, type BackendSttSession } from "./backendStt";
 import { cancelSpeech, speakText, ttsSupported } from "./tts";
+import { isStreamingTtsActive } from "./ttsStream";
 import { API_BASE_URL, USE_MOCKS } from "@/lib/api";
 
 export type VoiceState = "idle" | "listening" | "speaking";
@@ -247,7 +248,7 @@ export function useVoice({ onTranscript, sttLang = "ur-PK", ttsLang = "ur-PK", e
       void startBackendStt({
         apiBase: API_BASE_URL,
         lang,
-        isSpeaking: () => speaking.current,
+        isSpeaking: () => speaking.current || isStreamingTtsActive(),
         onSpeechStart: () => {
           if (speaking.current && Date.now() - speakStart.current > 500) {
             bargeIn();

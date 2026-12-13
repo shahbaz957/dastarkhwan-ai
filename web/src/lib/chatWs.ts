@@ -11,7 +11,11 @@ export type ChatWsHandlers = {
   onStep?: (step: AgentActivityStep) => void;
   onReply?: (response: ChatResponse) => void;
   onTtsBegin?: (lang: string) => void;
+  onTtsChunk?: (data: ArrayBuffer) => void;
   onTtsEnd?: () => void;
+  onTtsError?: (message: string) => void;
+  /** Set true when server streams voice over the socket (skip client TTS fetch). */
+  onTtsStreamUsed?: () => void;
 };
 
 function wsBaseUrl(): string {
@@ -27,6 +31,7 @@ export function sendChatWebSocket(
 ): Promise<ChatResponse> {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(`${wsBaseUrl()}/ws/chat`);
+    ws.binaryType = "arraybuffer";
     let lastReply: ChatResponse | null = null;
     let settled = false;
 
@@ -48,6 +53,11 @@ export function sendChatWebSocket(
     };
 
     ws.onmessage = (ev) => {
+      if (ev.data instanceof ArrayBuffer) {
+        handlers.onTtsStreamUsed?.();
+        handlers.onTtsChunk?.(ev.data);
+        return;
+      }
       if (typeof ev.data !== "string") return;
       let msg: Record<string, unknown>;
       try {
@@ -71,6 +81,7 @@ export function sendChatWebSocket(
           break;
         }
         case "tts_begin":
+          handlers.onTtsStreamUsed?.();
           handlers.onTtsBegin?.(String(msg.lang ?? "ur-PK"));
           break;
         case "tts_end":
@@ -78,6 +89,9 @@ export function sendChatWebSocket(
           break;
         case "done":
           finish();
+          break;
+        case "tts_error":
+          handlers.onTtsError?.(String(msg.message ?? "Voice synthesis failed"));
           break;
         case "error":
           finish(String(msg.message ?? "WebSocket chat failed"));
