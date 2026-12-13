@@ -390,6 +390,39 @@ export async function deleteMenuItem(id: string) {
   });
 }
 
+export type RecipeLineRecord = {
+  ingredient_id: string;
+  name?: string;
+  unit?: string;
+  qty: number;
+};
+
+export async function getRecipe(itemId: string) {
+  return request<{ item_id: string; lines: RecipeLineRecord[] }>(
+    `/admin/recipes/${itemId}`
+  );
+}
+
+export async function saveRecipe(
+  itemId: string,
+  lines: { ingredient_id: string; qty: number }[]
+) {
+  return request<{ item_id: string; lines: RecipeLineRecord[] }>(
+    `/admin/recipes/${itemId}`,
+    {
+      method: "PUT",
+      body: JSON.stringify({ lines }),
+    }
+  );
+}
+
+export async function deleteRecipe(itemId: string) {
+  return request<{ ok: boolean; item_id: string; deleted: number }>(
+    `/admin/recipes/${itemId}`,
+    { method: "DELETE" }
+  );
+}
+
 export async function createIngredient(body: {
   ingredient_id: string;
   name: string;
