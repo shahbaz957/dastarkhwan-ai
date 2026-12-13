@@ -12,14 +12,27 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.models import MenuItemModel
+from app.agent.substitution import substitute_item
 from app.services.confirm_order import EMPTY_CART, place_order_from_cart
 from app.services.order_edit import cart_lines_from_order_items, update_order_from_cart
-from app.tools.orders import get_order_status
+from app.services.ordering_tool_services import (
+    analytics_answer,
+    apply_substitution_to_cart,
+    persist_staff_handoff,
+    recovery_snapshot,
+    resolve_deal_drink_id,
+    resolve_deal_main_id,
+    resolve_deal_side_id,
+    verify_cart_payload,
+)
+from app.tools.booking import book_table
+from app.tools.orders import cancel_order, get_order_status
 from app.tools.availability import check_availability
 from app.tools.cart import add_to_cart, update_cart
 from app.tools.eta import estimate_eta
 from app.tools.search_menu import search_menu
 from app.tools.totals import calculate_total
+from app.tools.validators import validate_phone
 
 
 def _dump(data: Any) -> str:
@@ -195,6 +208,16 @@ def resolve_menu_item(query: str, db: Session) -> dict[str, Any]:
     return {"ok": False, "error": f"No menu item matched '{query}'", "clarify": None}
 
 
+def _allergies(state: dict[str, Any]) -> list[str]:
+    customer = state.get("customer") or {}
+    raw = state.get("allergies") or customer.get("allergies") or []
+    return [str(a) for a in raw if a]
+
+
+def _transcript_from_state(state: dict[str, Any]) -> list[dict[str, Any]]:
+    return list(state.get("messages") or [])
+
+
 @dataclass
 class OrderingContext:
     db: Session
@@ -229,9 +252,10 @@ class AddItemArgs(BaseModel):
     item: str = Field(..., description="Menu item id or natural name, e.g. chicken biryani")
     qty: int = Field(1, description="Quantity to add", ge=1, le=20)
     spice_level: str | None = Field(None, description="mild, medium, or spicy if applicable")
-    drink: str | None = Field(
-        None, description="For Deal 2: pepsi_345ml, coke_345ml, or sevenup_345ml"
-    )
+    person_label: str | None = Field(None, description="Group order label, e.g. Person 1 or Ali")
+    main: str | None = Field(None, description="For deals: chicken biryani or beef biryani")
+    drink: str | None = Field(None, description="For deals: Pepsi, Coke, or 7Up")
+    side: str | None = Field(None, description="Optional deal side: raita or fresh salad")
 
 
 class UpdateItemArgs(BaseModel):
@@ -253,6 +277,68 @@ class BeginOrderEditArgs(BaseModel):
 
 class EmptyArgs(BaseModel):
     """No-argument tool schema."""
+
+
+class CancelOrderArgs(BaseModel):
+    order_id: str | None = Field(None, description="Order id to cancel; defaults to last order")
+
+
+class OrderStatusArgs(BaseModel):
+    order_id: str | None = Field(None, description="Order id to check; defaults to last order")
+
+
+class BookReservationArgs(BaseModel):
+    date: str = Field(..., description="e.g. today, tomorrow, kal, 2025-12-14")
+    time: str = Field(..., description="e.g. 8 baje, 20:00, raat 8 baje")
+    party_size: int = Field(..., ge=1, le=30)
+    name: str | None = None
+    phone: str | None = None
+
+
+class StaffHandoffArgs(BaseModel):
+    reason: str = Field(
+        "customer_request",
+        description="customer_request, complaint, evaluation_mismatch, repeated_clarification",
+    )
+    note: str | None = Field(None, description="Short summary for staff")
+
+
+class ScheduledPickupArgs(BaseModel):
+    scheduled_for: str = Field(
+        ...,
+        description="ISO-8601 pickup time (e.g. 2025-12-14T19:00:00+05:00) or natural 'tomorrow 7pm'",
+    )
+
+
+class SubstituteItemArgs(BaseModel):
+    sold_out_item_id: str = Field(..., description="Menu id that is unavailable")
+    substitute_item_id: str | None = Field(
+        None, description="Replacement menu id; omit to list ranked alternatives only"
+    )
+
+
+class SetAllergiesArgs(BaseModel):
+    allergies: list[str] = Field(default_factory=list, description="e.g. nuts, gluten")
+
+
+class SetCustomerArgs(BaseModel):
+    name: str | None = None
+    phone: str | None = Field(None, description="Pakistani mobile e.g. 03001234567")
+
+
+class AnalyticsQueryArgs(BaseModel):
+    question: str = Field(..., description="Natural language analytics question")
+
+
+class ReportComplaintArgs(BaseModel):
+    summary: str = Field(..., description="What went wrong")
+
+
+class RecoverSessionArgs(BaseModel):
+    acknowledge: bool = Field(
+        False,
+        description="True when customer verified the recovered cart is correct",
+    )
 
 
 def build_ordering_tools(ctx: OrderingContext) -> list[StructuredTool]:
@@ -295,7 +381,10 @@ def build_ordering_tools(ctx: OrderingContext) -> list[StructuredTool]:
         item: str,
         qty: int = 1,
         spice_level: str | None = None,
+        person_label: str | None = None,
+        main: str | None = None,
         drink: str | None = None,
+        side: str | None = None,
     ) -> str:
         resolved = resolve_menu_item(item, ctx.db)
         if not resolved.get("ok"):
@@ -304,11 +393,13 @@ def build_ordering_tools(ctx: OrderingContext) -> list[StructuredTool]:
         item_id = menu_item["id"]
         avail = check_availability(item_id, ctx.db)
         if not avail.get("available"):
+            alts = substitute_item(item_id, ctx.db, allergies=_allergies(ctx.state))
             return _dump(
                 {
                     "ok": False,
                     "error": f"{menu_item.get('name', item_id)} is sold out",
-                    "alternatives": avail.get("alternatives") or [],
+                    "alternatives": avail.get("alternatives") or alts,
+                    "hint": "Call substitute_item or pick an alternative id.",
                 }
             )
 
@@ -317,17 +408,16 @@ def build_ordering_tools(ctx: OrderingContext) -> list[StructuredTool]:
             modifiers["spice_level"] = spice_level.lower()
         selections: dict[str, Any] = {}
         if menu_item.get("type") == "deal":
-            drink_id = None
-            if drink:
-                d = drink.lower().replace(" ", "_")
-                if "pepsi" in d:
-                    drink_id = "pepsi_345ml"
-                elif "coke" in d or "coca" in d:
-                    drink_id = "coke_345ml"
-                elif "7" in d or "seven" in d or "sion" in d:
-                    drink_id = "sevenup_345ml"
-                else:
-                    drink_id = d
+            main_id = resolve_deal_main_id(main)
+            if not main_id:
+                return _dump(
+                    {
+                        "ok": False,
+                        "clarify": "main",
+                        "message": "For the deal, choose main: chicken biryani or beef biryani?",
+                    }
+                )
+            drink_id = resolve_deal_drink_id(drink)
             if not drink_id:
                 return _dump(
                     {
@@ -336,9 +426,14 @@ def build_ordering_tools(ctx: OrderingContext) -> list[StructuredTool]:
                         "message": "Which drink for the deal — Pepsi, Coke, or 7Up?",
                     }
                 )
+            selections["main"] = main_id
             selections["drink"] = drink_id
+            side_id = resolve_deal_side_id(side)
+            if side_id:
+                selections["side"] = side_id
 
         menu_map = _menu_dict(ctx.db)
+        allergies = _allergies(ctx.state)
         new_cart = add_to_cart(
             ctx.cart,
             item_id=item_id,
@@ -347,7 +442,9 @@ def build_ordering_tools(ctx: OrderingContext) -> list[StructuredTool]:
             qty=qty,
             modifiers=modifiers or None,
             selections=selections or None,
+            person_label=person_label,
             menu_items_dict=menu_map,
+            allergies=allergies,
         )
         evaluation = new_cart.get("evaluation") or {}
         if evaluation.get("passed") is False:
@@ -379,6 +476,7 @@ def build_ordering_tools(ctx: OrderingContext) -> list[StructuredTool]:
             qty=qty,
             remove=remove,
             menu_items_dict=menu_map,
+            allergies=_allergies(ctx.state),
         )
         evaluation = new_cart.get("evaluation") or {}
         if evaluation.get("passed") is False and (new_cart.get("items") or []):
@@ -456,6 +554,8 @@ def build_ordering_tools(ctx: OrderingContext) -> list[StructuredTool]:
                 cart=ctx.cart,
                 channel=ctx.channel,
                 customer=ctx.state.get("customer"),
+                scheduled_for=ctx.state.get("scheduled_for"),
+                order_type="pickup" if ctx.state.get("scheduled_for") else "takeaway",
             )
         if not result.get("ok"):
             return _dump(result)
@@ -469,8 +569,162 @@ def build_ordering_tools(ctx: OrderingContext) -> list[StructuredTool]:
         ctx.state["needs_confirmation"] = False
         ctx.state.pop("editing_order_id", None)
         ctx.cart = dict(EMPTY_CART)
+        ctx.state.pop("scheduled_for", None)
         result = {**result, "updated": bool(editing_id)}
         return _dump(result)
+
+    def cancel_order_tool(order_id: str | None = None) -> str:
+        oid = (
+            (order_id or "").strip()
+            or ctx.state.get("order_id")
+            or ctx.state.get("last_order_id")
+            or ctx.last_order_id
+        )
+        if not oid:
+            return _dump({"ok": False, "error": "No order id to cancel"})
+        payload, code = cancel_order(oid, ctx.db)
+        if code != 200:
+            return _dump({"ok": False, **payload})
+        if ctx.state.get("editing_order_id") == oid:
+            ctx.state.pop("editing_order_id", None)
+        ctx.cart = dict(EMPTY_CART)
+        ctx.state["needs_confirmation"] = False
+        return _dump({"ok": True, **payload})
+
+    def get_order_status_tool(order_id: str | None = None) -> str:
+        oid = (
+            (order_id or "").strip()
+            or ctx.state.get("order_id")
+            or ctx.state.get("last_order_id")
+            or ctx.last_order_id
+        )
+        if not oid:
+            return _dump({"ok": False, "error": "No order id — ask the customer for their order number."})
+        payload, code = get_order_status(oid, ctx.db)
+        return _dump({"ok": code == 200, **payload})
+
+    def book_reservation(
+        date: str,
+        time: str,
+        party_size: int,
+        name: str | None = None,
+        phone: str | None = None,
+    ) -> str:
+        customer = dict(ctx.state.get("customer") or {})
+        use_name = (name or customer.get("name") or "").strip()
+        use_phone = (phone or customer.get("phone") or "").strip()
+        if not use_name or not validate_phone(use_phone):
+            return _dump(
+                {
+                    "ok": False,
+                    "error": "Need customer name and valid Pakistani mobile — use set_customer first.",
+                }
+            )
+        result = book_table(use_name, use_phone, date, time, party_size, ctx.db)
+        return _dump({"ok": True, **result})
+
+    def request_staff_handoff(reason: str = "customer_request", note: str | None = None) -> str:
+        cart = calculate_total(ctx.cart, ctx.db)
+        transcript = _transcript_from_state(ctx.state)
+        if note:
+            transcript = [*transcript, {"role": "system", "content": note}]
+        out = persist_staff_handoff(
+            ctx.db,
+            session_id=ctx.session_id,
+            reason=reason,
+            transcript=transcript,
+            cart=cart,
+        )
+        ctx.state["handoff"] = True
+        ctx.state["handoff_reason"] = reason
+        ctx.state["handoff_id"] = out["handoff_id"]
+        return _dump(out)
+
+    def set_scheduled_pickup(scheduled_for: str) -> str:
+        value = scheduled_for.strip()
+        if not value:
+            return _dump({"ok": False, "error": "scheduled_for is required"})
+        ctx.state["scheduled_for"] = value
+        return _dump({"ok": True, "scheduled_for": value})
+
+    def substitute_sold_out_item(
+        sold_out_item_id: str,
+        substitute_item_id: str | None = None,
+    ) -> str:
+        menu_map = _menu_dict(ctx.db)
+        if not substitute_item_id:
+            options = substitute_item(sold_out_item_id, ctx.db, allergies=_allergies(ctx.state))
+            return _dump({"ok": True, "alternatives": options})
+        result = apply_substitution_to_cart(
+            ctx.cart,
+            sold_out_item_id=sold_out_item_id,
+            substitute_item_id=substitute_item_id,
+            menu_items_dict=menu_map,
+            db=ctx.db,
+            allergies=_allergies(ctx.state),
+        )
+        if not result.get("ok"):
+            return _dump(result)
+        ctx.cart = calculate_total(result["cart"], ctx.db)
+        ctx.state["needs_confirmation"] = True
+        return _dump(result)
+
+    def recover_session_cart(acknowledge: bool = False) -> str:
+        snap = recovery_snapshot(ctx.cart)
+        if not snap.get("ok"):
+            return _dump(snap)
+        if acknowledge:
+            ctx.state["recovery_verification_pending"] = False
+            ctx.state["recovered_session"] = False
+            return _dump({"ok": True, "verified": True, "cart": ctx.cart})
+        ctx.state["recovery_verification_pending"] = True
+        ctx.state["recovered_session"] = True
+        ctx.state["needs_confirmation"] = True
+        return _dump(
+            {
+                "ok": True,
+                "recovered_session": True,
+                "recovery_verification_pending": True,
+                "summary": snap["summary"],
+                "total": snap["total"],
+                "message": "Ask customer to verify recovered cart or say what to change.",
+            }
+        )
+
+    def verify_cart() -> str:
+        menu_map = _menu_dict(ctx.db)
+        cart = calculate_total(ctx.cart, ctx.db)
+        evaluation = verify_cart_payload(cart, menu_map, _allergies(ctx.state))
+        ctx.cart = cart
+        ctx.cart["evaluation"] = evaluation
+        if not evaluation.get("passed"):
+            ctx.state["handoff"] = True
+            ctx.state["handoff_reason"] = "evaluation_mismatch"
+        return _dump({"ok": evaluation.get("passed", False), "evaluation": evaluation, "cart": cart})
+
+    def set_customer_allergies(allergies: list[str]) -> str:
+        ctx.state["allergies"] = [a.strip() for a in allergies if a and str(a).strip()]
+        customer = dict(ctx.state.get("customer") or {})
+        customer["allergies"] = ctx.state["allergies"]
+        ctx.state["customer"] = customer
+        return _dump({"ok": True, "allergies": ctx.state["allergies"]})
+
+    def set_customer(name: str | None = None, phone: str | None = None) -> str:
+        customer = dict(ctx.state.get("customer") or {"name": None, "phone": None})
+        if name:
+            customer["name"] = name.strip()
+        if phone:
+            if not validate_phone(phone):
+                return _dump({"ok": False, "error": "Invalid Pakistani mobile number"})
+            customer["phone"] = phone.strip()
+        ctx.state["customer"] = customer
+        return _dump({"ok": True, "customer": customer})
+
+    def query_store_analytics(question: str) -> str:
+        return _dump(analytics_answer(question, ctx.db))
+
+    def report_complaint(summary: str) -> str:
+        return request_staff_handoff(reason="complaint", note=summary)
 
     tools = [
         StructuredTool.from_function(
@@ -536,6 +790,78 @@ def build_ordering_tools(ctx: OrderingContext) -> list[StructuredTool]:
                 "If begin_order_edit was used, this updates the same order id."
             ),
             args_schema=ConfirmOrderArgs,
+        ),
+        StructuredTool.from_function(
+            func=cancel_order_tool,
+            name="cancel_order",
+            description="Cancel a placed order (placed/accepted/scheduled).",
+            args_schema=CancelOrderArgs,
+        ),
+        StructuredTool.from_function(
+            func=get_order_status_tool,
+            name="get_order_status",
+            description="Check status, items, and total for an order.",
+            args_schema=OrderStatusArgs,
+        ),
+        StructuredTool.from_function(
+            func=book_reservation,
+            name="book_reservation",
+            description="Book a dining table (needs set_customer name + phone).",
+            args_schema=BookReservationArgs,
+        ),
+        StructuredTool.from_function(
+            func=request_staff_handoff,
+            name="request_staff_handoff",
+            description="Escalate to human staff with cart + transcript.",
+            args_schema=StaffHandoffArgs,
+        ),
+        StructuredTool.from_function(
+            func=set_scheduled_pickup,
+            name="set_scheduled_pickup",
+            description="Set future pickup ISO time before confirm_order.",
+            args_schema=ScheduledPickupArgs,
+        ),
+        StructuredTool.from_function(
+            func=substitute_sold_out_item,
+            name="substitute_item",
+            description="List or apply allergy-safe substitutes for a sold-out item.",
+            args_schema=SubstituteItemArgs,
+        ),
+        StructuredTool.from_function(
+            func=recover_session_cart,
+            name="recover_session_cart",
+            description="Surface persisted cart after reconnect; acknowledge when verified.",
+            args_schema=RecoverSessionArgs,
+        ),
+        StructuredTool.from_function(
+            func=verify_cart,
+            name="verify_cart",
+            description="Validate cart slots, limits, and customer allergies.",
+            args_schema=EmptyArgs,
+        ),
+        StructuredTool.from_function(
+            func=set_customer_allergies,
+            name="set_allergies",
+            description="Store customer allergy list for cart validation.",
+            args_schema=SetAllergiesArgs,
+        ),
+        StructuredTool.from_function(
+            func=set_customer,
+            name="set_customer",
+            description="Store customer name/phone for reservations.",
+            args_schema=SetCustomerArgs,
+        ),
+        StructuredTool.from_function(
+            func=query_store_analytics,
+            name="query_analytics",
+            description="Answer simple store analytics questions (top dishes, peak hour, etc.).",
+            args_schema=AnalyticsQueryArgs,
+        ),
+        StructuredTool.from_function(
+            func=report_complaint,
+            name="report_complaint",
+            description="Log a complaint and connect to staff.",
+            args_schema=ReportComplaintArgs,
         ),
     ]
     return tools

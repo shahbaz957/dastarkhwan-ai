@@ -23,6 +23,13 @@ def _default_blob() -> dict[str, Any]:
         "order_id": None,
         "order_status": None,
         "editing_order_id": None,
+        "scheduled_for": None,
+        "allergies": [],
+        "handoff": False,
+        "handoff_reason": None,
+        "handoff_id": None,
+        "recovery_verification_pending": False,
+        "recovered_session": False,
         "customer": {"name": None, "phone": None},
     }
 
@@ -48,7 +55,20 @@ def load_ordering_session(db: Session, session_id: str) -> dict[str, Any]:
         {
             k: v
             for k, v in raw.items()
-            if k in blob or k in ("messages", "editing_order_id")
+            if k
+            in blob
+            or k
+            in (
+                "messages",
+                "editing_order_id",
+                "scheduled_for",
+                "allergies",
+                "handoff",
+                "handoff_reason",
+                "handoff_id",
+                "recovery_verification_pending",
+                "recovered_session",
+            )
         }
     )
     cart = raw.get("cart") or EMPTY_CART
@@ -72,6 +92,13 @@ def save_ordering_session(db: Session, session_id: str, blob: dict[str, Any]) ->
         "order_id": blob.get("order_id"),
         "order_status": blob.get("order_status"),
         "editing_order_id": blob.get("editing_order_id"),
+        "scheduled_for": blob.get("scheduled_for"),
+        "allergies": list(blob.get("allergies") or []),
+        "handoff": bool(blob.get("handoff")),
+        "handoff_reason": blob.get("handoff_reason"),
+        "handoff_id": blob.get("handoff_id"),
+        "recovery_verification_pending": bool(blob.get("recovery_verification_pending")),
+        "recovered_session": bool(blob.get("recovered_session")),
         "customer": blob.get("customer") or {"name": None, "phone": None},
     }
     row = db.query(SessionModel).filter(SessionModel.session_id == session_id).first()

@@ -43,6 +43,9 @@ def _system_prompt(reply_language: str) -> str:
         "Only call confirm_order when the customer clearly confirms and the cart is non-empty.\n"
         "After confirm_order succeeds, tell them the order_id (unchanged on edits), total, and ETA.\n"
         "For long menu lists use Markdown: section headings (**Mains**), bullet lines (- item — Rs price), blank lines between sections.\n"
+        "Use tools for cancel/status, reservations (set_customer then book_reservation), staff handoff, "
+        "scheduled pickup (set_scheduled_pickup), allergies (set_allergies), verify_cart, recover_session_cart, "
+        "substitute_item, query_analytics, and report_complaint.\n"
         "Keep replies short unless the customer asked for the full menu."
     )
 
@@ -141,6 +144,13 @@ def run_ordering_turn(
     blob["messages"] = history[-40:]
     blob["cart"] = ctx.cart
     blob["editing_order_id"] = ctx.state.get("editing_order_id")
+    blob["scheduled_for"] = ctx.state.get("scheduled_for")
+    blob["allergies"] = ctx.state.get("allergies") or []
+    blob["handoff"] = bool(ctx.state.get("handoff"))
+    blob["handoff_reason"] = ctx.state.get("handoff_reason")
+    blob["handoff_id"] = ctx.state.get("handoff_id")
+    blob["recovery_verification_pending"] = bool(ctx.state.get("recovery_verification_pending"))
+    blob["recovered_session"] = bool(ctx.state.get("recovered_session"))
     if ctx.last_order_id and not blob.get("editing_order_id") and not (blob.get("cart") or {}).get("items"):
         blob["order_id"] = ctx.last_order_id
         blob["order_status"] = ctx.last_order_status
@@ -163,12 +173,12 @@ def run_ordering_turn(
         "needs_confirmation": bool(blob.get("needs_confirmation")),
         "order_id": blob.get("order_id"),
         "order_status": blob.get("order_status"),
-        "handoff": False,
-        "handoff_reason": None,
+        "handoff": bool(blob.get("handoff")),
+        "handoff_reason": blob.get("handoff_reason"),
         "clarification_count": 0,
         "eta_minutes": blob.get("eta_minutes"),
-        "scheduled_for": None,
-        "recovered_session": False,
+        "scheduled_for": blob.get("scheduled_for"),
+        "recovered_session": bool(blob.get("recovered_session")),
         "evaluation": {"passed": True, "mismatches": []},
     }
 
