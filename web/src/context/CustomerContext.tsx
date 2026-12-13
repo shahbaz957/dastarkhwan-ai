@@ -6,6 +6,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import * as api from "@/lib/api";
@@ -135,6 +136,7 @@ function generateSessionId(): string {
 export function CustomerProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const [sessionId, setSessionId] = useState<string>("");
+  const currentSession = useRef("");
 
   const [menu, setMenu] = useState<MenuItem[]>([]);
   const [menuLoading, setMenuLoading] = useState<boolean>(true);
@@ -142,6 +144,8 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
 
   const [cart, setCart] = useState<Cart>(EMPTY_CART);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const chatInFlight = useRef(false);
+  const confirmInFlight = useRef(false);
   const [chatLoading, setChatLoading] = useState<boolean>(false);
   const [chatError, setChatError] = useState<string | null>(null);
   const [agentSteps, setAgentSteps] = useState<AgentActivityStep[]>([]);
@@ -192,6 +196,7 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
         sid = generateSessionId();
         localStorage.setItem(STORAGE_KEYS.sessionId, sid);
       }
+      currentSession.current = sid;
       setSessionId(sid);
 
       const savedCart = localStorage.getItem(STORAGE_KEYS.cart);
@@ -233,6 +238,7 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
       }
     } catch {
       const sid = generateSessionId();
+      currentSession.current = sid;
       setSessionId(sid);
     } finally {
       setHydrated(true);
@@ -299,8 +305,26 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const startFreshSession = useCallback(() => {
+    // Never abandon a request that may be placing an order.
+    if (chatInFlight.current || confirmInFlight.current) return;
+    cancelStreamingTts();
+    cancelSyncedChunkTts();
+    cancelQueuedSpeech();
+    setAgentSteps([]);
+    setAgentTurnStartedAt(null);
+    setVoiceActivityPhase("idle");
     const newSid = generateSessionId();
-    localStorage.setItem(STORAGE_KEYS.sessionId, newSid);
+    currentSession.current = newSid;
+    try {
+      // Reset only session-scoped data; preserve placed order history.
+      localStorage.removeItem(STORAGE_KEYS.cart);
+      localStorage.removeItem(STORAGE_KEYS.messages);
+      localStorage.removeItem(STORAGE_KEYS.meta);
+      localStorage.removeItem(STORAGE_KEYS.people);
+      localStorage.setItem(STORAGE_KEYS.sessionId, newSid);
+    } catch {
+      // The new session can still run in memory if storage is unavailable.
+    }
     setSessionId(newSid);
     setCart(EMPTY_CART);
     setMessages([]);
@@ -314,6 +338,10 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
     setRecoveredSession(false);
     setLastReplyText(null);
     setChatError(null);
+    setConfirmError(null);
+    setPeople(["Person 1"]);
+    setActivePerson(null);
+    setCartOpen(false);
   }, []);
 
   const addPerson = useCallback(
@@ -349,13 +377,10 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
       opts?: { interrupted?: boolean }
     ) => {
       const trimmed = text.trim();
-      if (!trimmed) return;
-
-      const sid = sessionId || generateSessionId();
-      if (!sessionId) {
-        setSessionId(sid);
-        localStorage.setItem(STORAGE_KEYS.sessionId, sid);
-      }
+      if (!trimmed || chatInFlight.current || confirmInFlight.current ||
+          !sessionId || sessionId !== currentSession.current || handoffActive) return;
+      chatInFlight.current = true;
+      const sid = sessionId;
 
       setChatError(null);
       const userMsg: ChatMessage = {
@@ -386,8 +411,9 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
 
       const applyChatMeta = (res: Awaited<ReturnType<typeof api.sendChat>>) => {
         if (res.session_id && res.session_id !== sid) {
+          currentSession.current = res.session_id;
           setSessionId(res.session_id);
-          localStorage.setItem(STORAGE_KEYS.sessionId, res.session_id);
+          try { localStorage.setItem(STORAGE_KEYS.sessionId, res.session_id); } catch { /* storage unavailable */ }
         }
 
         if (res.cart) {
@@ -424,7 +450,7 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
                   ? {
                       ...o,
                       status: res.order_status || o.status,
-                      eta_minutes: res.eta_minutes ?? o.eta_minutes,
+                      eta_minutes: res.order_status === "cancelled" ? null : (res.eta_minutes ?? o.eta_minutes),
                       scheduled_for: res.scheduled_for ?? o.scheduled_for,
                       pickup_code: res.pickup_code ?? o.pickup_code,
                     }
@@ -492,6 +518,7 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
       };
 
       const clearAgentTurn = () => {
+        if (currentSession.current !== sid) return;
         cancelStreamingTts();
         cancelSyncedChunkTts();
         cancelQueuedSpeech();
@@ -501,6 +528,7 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
       };
 
       const runVoiceReply = (replyText: string, queued = false) => {
+        if (currentSession.current !== sid) return;
         if (channel !== "voice" || !replyText.trim()) return;
         const ttsLang = readVoiceOutputLang();
         setVoiceActivityPhase("preparing");
@@ -672,21 +700,27 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
         } else {
           clearAgentTurn();
         }
+        return;
       } catch (err) {
         setChatError(
           err instanceof Error
             ? err.message
             : "Could not reach Dastarkhwan AI. Please try again."
         );
-        setChatLoading(false);
         clearAgentTurn();
+        return;
+      } finally {
+        chatInFlight.current = false;
+        setChatLoading(false);
       }
     },
-    [sessionId, upsertAgentStep]
+    [sessionId, upsertAgentStep, handoffActive]
   );
 
   const confirmCurrentOrder = useCallback(async () => {
-    if (!sessionId) return null;
+    if (!sessionId || sessionId !== currentSession.current || handoffActive ||
+        chatInFlight.current || confirmInFlight.current) return null;
+    confirmInFlight.current = true;
     setConfirmLoading(true);
     setConfirmError(null);
 
@@ -761,9 +795,10 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
       );
       return null;
     } finally {
+      confirmInFlight.current = false;
       setConfirmLoading(false);
     }
-  }, [sessionId, scheduledFor, scheduledPickerValue, etaMinutes, pickupCode]);
+  }, [sessionId, scheduledFor, scheduledPickerValue, etaMinutes, pickupCode, handoffActive]);
 
   const submitOrderFeedback = useCallback(
     async (
