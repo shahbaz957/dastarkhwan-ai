@@ -377,8 +377,23 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
       opts?: { interrupted?: boolean }
     ) => {
       const trimmed = text.trim();
-      if (!trimmed || chatInFlight.current || confirmInFlight.current ||
-          !sessionId || sessionId !== currentSession.current || handoffActive) return;
+      if (
+        !trimmed ||
+        chatInFlight.current ||
+        confirmInFlight.current ||
+        !sessionId ||
+        sessionId !== currentSession.current ||
+        handoffActive
+      ) {
+        return;
+      }
+
+      if (opts?.interrupted) {
+        cancelStreamingTts();
+        cancelSyncedChunkTts();
+        cancelQueuedSpeech();
+      }
+
       chatInFlight.current = true;
       const sid = sessionId;
 

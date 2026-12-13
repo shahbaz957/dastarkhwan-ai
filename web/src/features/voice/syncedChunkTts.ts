@@ -7,12 +7,23 @@ let activeChunks: Uint8Array[] = [];
 let activeIndex = -1;
 let playing = false;
 let playChain: Promise<void> = Promise.resolve();
+let currentAudio: HTMLAudioElement | null = null;
 
 export function cancelSyncedChunkTts(): void {
   sessionToken++;
   activeChunks = [];
   activeIndex = -1;
+  playing = false;
   playChain = Promise.resolve();
+  if (currentAudio) {
+    try {
+      currentAudio.pause();
+      currentAudio.src = "";
+    } catch {
+      // ignore
+    }
+    currentAudio = null;
+  }
 }
 
 export function isSyncedChunkPlaybackActive(): boolean {
@@ -44,6 +55,7 @@ async function playMerged(index: number, chunks: Uint8Array[]): Promise<void> {
   const url = URL.createObjectURL(new Blob([merged], { type: "audio/mpeg" }));
   try {
     const audio = new Audio(url);
+    if (token === sessionToken) currentAudio = audio;
     await new Promise<void>((resolve) => {
       audio.onended = () => resolve();
       audio.onerror = () => resolve();
@@ -54,6 +66,7 @@ async function playMerged(index: number, chunks: Uint8Array[]): Promise<void> {
     if (token === sessionToken) {
       playing = false;
       if (activeIndex === index) activeIndex = -1;
+      if (currentAudio) currentAudio = null;
     }
   }
 }

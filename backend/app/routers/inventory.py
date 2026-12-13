@@ -315,12 +315,22 @@ def patch_purchase_order(
             if order.status != "approved":
                 raise HTTPException(status_code=409, detail="Only approved purchase orders can be marked received")
             for line in order.items or []:
+                if not isinstance(line, dict):
+                    continue
                 ing_id = line.get("ingredient_id")
                 qty = float(line.get("qty") or 0)
                 if ing_id and qty > 0:
-                    ing = db.query(IngredientModel).filter(IngredientModel.ingredient_id == ing_id).first()
+                    ing = (
+                        db.query(IngredientModel)
+                        .filter(IngredientModel.ingredient_id == ing_id)
+                        .first()
+                    )
                     if ing:
-                        adjust_inventory(ing, action="in", qty=qty, db=db)
+                        try:
+                            adjust_inventory(ing, action="in", qty=qty, db=db)
+                        except (ValueError, InsufficientStockError) as exc:
+                            db.rollback()
+                            raise HTTPException(status_code=409, detail=str(exc)) from exc
         order.status = next_status
         order.requires_admin_approval = False
     db.commit()

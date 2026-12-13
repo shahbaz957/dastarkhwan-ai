@@ -3,6 +3,11 @@ from app.models import OrderModel
 from app.ops.inventory import restore_order_inventory
 from datetime import datetime, timezone
 
+_CLIENT_STATUS = {
+    "ready_for_pickup": "ready",
+    "picked_up": "completed",
+}
+
 def get_order_status(order_id: str, db: Session) -> dict:
     """
     Retrieves order details and current status by order_id.
@@ -29,7 +34,7 @@ def get_order_status(order_id: str, db: Session) -> dict:
 
     return {
         "order_id": order.order_id,
-        "status": order.status,
+        "status": _CLIENT_STATUS.get(order.status, order.status),
         "eta_minutes": order.eta_minutes,
         "can_cancel": can_cancel,
         "can_change": can_change,

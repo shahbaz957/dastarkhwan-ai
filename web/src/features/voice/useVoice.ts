@@ -3,9 +3,10 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { getRecognitionCtor, type SpeechRecognitionLike } from "./speechRecognition";
 import { DEEPGRAM_KEY, startDeepgram, type DgSession } from "./deepgramStt";
 import { startBackendStt, type BackendSttSession } from "./backendStt";
+import { cancelQueuedSpeech } from "./ttsQueue";
 import { cancelSpeech, speakText, ttsSupported } from "./tts";
-import { isStreamingTtsActive } from "./ttsStream";
-import { isSyncedChunkPlaybackActive } from "./syncedChunkTts";
+import { cancelStreamingTts, isStreamingTtsActive } from "./ttsStream";
+import { cancelSyncedChunkTts, isSyncedChunkPlaybackActive } from "./syncedChunkTts";
 import { API_BASE_URL, USE_MOCKS } from "@/lib/api";
 
 export type VoiceState = "idle" | "listening" | "speaking";
@@ -20,12 +21,24 @@ export type UseVoiceOptions = {
   ttsLang?: string;
 
   engine?: "auto" | "backend" | "deepgram" | "browser";
+  /** Keep mic open after each utterance so user can barge in during agent TTS */
+  duplex?: boolean;
   onFailure?: (f: VoiceFailure) => void;
 };
 
 const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
 
-export function useVoice({ onTranscript, sttLang = "ur-PK", ttsLang = "ur-PK", engine = "auto", onFailure }: UseVoiceOptions) {
+const agentAudioActive = () =>
+  isStreamingTtsActive() || isSyncedChunkPlaybackActive();
+
+export function useVoice({
+  onTranscript,
+  sttLang = "ur-PK",
+  ttsLang = "ur-PK",
+  engine = "auto",
+  duplex = false,
+  onFailure,
+}: UseVoiceOptions) {
   const [state, setState] = useState<VoiceState>("idle");
   const [error, setError] = useState<string | null>(null);
   const [interim, setInterim] = useState("");
@@ -54,11 +67,13 @@ export function useVoice({ onTranscript, sttLang = "ur-PK", ttsLang = "ur-PK", e
   const dgRef = useRef<DgSession | null>(null);
   const backendRef = useRef<BackendSttSession | null>(null);
   const startBrowserRef = useRef<() => void>(() => {});
+  const duplexRef = useRef(duplex);
 
   useEffect(() => {
     cbTranscript.current = onTranscript;
     cbFailure.current = onFailure;
     langRef.current = { sttLang, ttsLang, engine };
+    duplexRef.current = duplex;
   });
 
   const refresh = useCallback(() => {
@@ -73,6 +88,9 @@ export function useVoice({ onTranscript, sttLang = "ur-PK", ttsLang = "ur-PK", e
 
   const stopSpeaking = useCallback(() => {
     speakToken.current++;
+    cancelQueuedSpeech();
+    cancelStreamingTts();
+    cancelSyncedChunkTts();
     cancelSpeech();
     speaking.current = false;
     refresh();
@@ -121,13 +139,16 @@ export function useVoice({ onTranscript, sttLang = "ur-PK", ttsLang = "ur-PK", e
     handleResultRef.current = (finalText, interimText) => {
       const heard = (finalText || interimText).trim();
       if (!micOn.current) return;
-      if (!heard) { setInterim(""); return; }
+      if (!heard) {
+        setInterim("");
+        return;
+      }
+      const agentSpeaking = speaking.current || agentAudioActive();
       if (
-        !backendRef.current &&
-        speaking.current &&
-        heard.length >= 3 &&
-        Date.now() - speakStart.current > 500 &&
-        !isEcho(heard)
+        heard.length >= 2 &&
+        !isEcho(heard) &&
+        agentSpeaking &&
+        (speaking.current ? Date.now() - speakStart.current > 400 : true)
       ) {
         bargeIn();
       }
@@ -144,9 +165,11 @@ export function useVoice({ onTranscript, sttLang = "ur-PK", ttsLang = "ur-PK", e
       const meta = { interrupted: interrupted.current };
       interrupted.current = false;
       setInterim("");
-      micOn.current = false;
-      backendRef.current?.stop();
-      backendRef.current = null;
+      if (!duplexRef.current) {
+        micOn.current = false;
+        backendRef.current?.stop();
+        backendRef.current = null;
+      }
       refresh();
       cbTranscript.current(text, meta);
     };
@@ -264,17 +287,21 @@ export function useVoice({ onTranscript, sttLang = "ur-PK", ttsLang = "ur-PK", e
       void startBackendStt({
         apiBase: API_BASE_URL,
         lang,
-        singleUtterance: true,
+        singleUtterance: !duplex,
         isSpeaking: () =>
           speaking.current || isStreamingTtsActive() || isSyncedChunkPlaybackActive(),
         onSpeechStart: () => {
-          if (speaking.current && Date.now() - speakStart.current > 500) {
+          if (speaking.current || agentAudioActive()) {
             bargeIn();
           }
         },
         onUtteranceEnd: () => {
-          // Keep this session active until the asynchronous transcript arrives.
-          setInterim("Transcribing...");
+          if (duplex) {
+            setInterim("Transcribing...");
+          } else {
+            micOn.current = false;
+          }
+          refresh();
         },
         onResult: (f, i) => handleResultRef.current(f, i),
         onError: (code, message) => {

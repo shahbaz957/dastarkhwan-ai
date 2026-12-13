@@ -23,6 +23,24 @@ from app.tools.admin_tools import undo_audit_log
 
 router = APIRouter(dependencies=[Depends(require_admin)])
 
+# Admin UI uses shorter labels; map to persisted order statuses.
+_UI_STATUS_ALIASES = {
+    "ready": "ready_for_pickup",
+    "completed": "picked_up",
+}
+_STATUS_FOR_CLIENT = {
+    "ready_for_pickup": "ready",
+    "picked_up": "completed",
+}
+
+
+def _normalize_status(status: str) -> str:
+    return _UI_STATUS_ALIASES.get(status, status)
+
+
+def _client_status(status: str) -> str:
+    return _STATUS_FOR_CLIENT.get(status, status)
+
 
 class OrderPatch(BaseModel):
     status: str | None = None
@@ -110,7 +128,7 @@ def _can_modify(status: str) -> bool:
 def _queue_order(order: OrderModel) -> dict[str, Any]:
     data = {
         "order_id": order.order_id,
-        "status": order.status,
+        "status": _client_status(order.status),
         "items": _order_items(order),
         "subtotal": order.subtotal,
         "tax": order.tax,
@@ -142,7 +160,7 @@ def _advance_pickup(order: OrderModel) -> dict[str, Any]:
     return {
         "order_id": order.order_id,
         "order_type": order.order_type,
-        "status": order.status,
+        "status": _client_status(order.status),
         "scheduled_for": scheduled_for,
         "start_preparing_at": start_preparing_at,
         "pickup_code": order.pickup_code,
@@ -226,6 +244,8 @@ def patch_admin_order(
         raise HTTPException(status_code=404, detail="Order not found")
 
     patch = payload.dict(exclude_unset=True)
+    if "status" in patch:
+        patch["status"] = _normalize_status(patch["status"])
     if "status" in patch and patch["status"] != order.status:
         allowed = {
             "scheduled": {"due_soon", "accepted", "preparing", "cancelled", "no_show"},
@@ -254,7 +274,7 @@ def patch_admin_order(
     db.refresh(order)
     return {
         "order_id": order.order_id,
-        "status": order.status,
+        "status": _client_status(order.status),
         "eta_minutes": order.eta_minutes,
         "can_cancel": order.can_cancel,
         "can_change": order.can_change,

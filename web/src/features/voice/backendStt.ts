@@ -25,10 +25,23 @@ export function shouldRestartRecorderAfterSegment(
 }
 
 const SPEECH_RMS_THRESHOLD = 0.035;
+const BARGE_IN_RMS_THRESHOLD = 0.055;
 const MIN_PEAK_RMS = 0.045;
 const MIN_SPEECH_FRAMES = 3;
+const MIN_BARGE_FRAMES = 4;
 const MIN_BLOB_BYTES = 1500;
-const TTS_COOLDOWN_MS = 650;
+const TTS_COOLDOWN_MS = 400;
+
+/** Exported for unit tests — detect user speech over agent TTS. */
+export function shouldTriggerBargeIn(
+  rms: number,
+  frames: number,
+  agentPlaying: boolean
+): boolean {
+  if (!agentPlaying) return false;
+  if (rms < BARGE_IN_RMS_THRESHOLD) return false;
+  return frames >= MIN_BARGE_FRAMES;
+}
 
 export async function startBackendStt({
   apiBase,
@@ -92,6 +105,8 @@ export async function startBackendStt({
   let segmentStartedAt = 0;
   let lastSpeakingAt = 0;
   let rotating = false;
+  let bargeFrames = 0;
+  let bargeTriggered = false;
 
   const uploadSegment = async (blob: Blob, hadSpeech: boolean) => {
     if (stopped) return;
@@ -166,34 +181,36 @@ export async function startBackendStt({
     if (stopped || !analyser || !pcmBuffer) return;
     const now = Date.now();
 
-    // Pause capture while TTS is playing and during short post-playback echo tail
-    if (isSpeaking()) {
-      lastSpeakingAt = now;
-      if (speechDetected || chunks.length > 0) {
-        speechDetected = false;
-        speechFrames = 0;
-        peakRms = 0;
-        if (recorder?.state === "recording" && !rotating) {
-          rotating = true;
-          recorder.stop();
-        }
-      }
-      return;
-    }
-
-    if (now - lastSpeakingAt < TTS_COOLDOWN_MS) {
-      speechDetected = false;
-      speechFrames = 0;
-      peakRms = 0;
-      return;
-    }
-
     analyser.getFloatTimeDomainData(pcmBuffer);
     let sumSq = 0;
     for (let i = 0; i < pcmBuffer.length; i++) {
       sumSq += pcmBuffer[i] * pcmBuffer[i];
     }
     const rms = Math.sqrt(sumSq / pcmBuffer.length);
+    const agentPlaying = isSpeaking();
+
+    if (agentPlaying) {
+      lastSpeakingAt = now;
+      if (rms > BARGE_IN_RMS_THRESHOLD) bargeFrames += 1;
+      else bargeFrames = 0;
+      if (
+        !bargeTriggered &&
+        shouldTriggerBargeIn(rms, bargeFrames, true)
+      ) {
+        bargeTriggered = true;
+        bargeFrames = 0;
+        onSpeechStart();
+      }
+      if (!bargeTriggered) {
+        return;
+      }
+    } else {
+      bargeTriggered = false;
+      bargeFrames = 0;
+      if (now - lastSpeakingAt < TTS_COOLDOWN_MS && !speechDetected) {
+        return;
+      }
+    }
 
     if (rms > SPEECH_RMS_THRESHOLD) {
       speechFrames += 1;

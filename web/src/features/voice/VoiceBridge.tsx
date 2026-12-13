@@ -19,6 +19,8 @@ type VoiceBridgeProps = {
   playReplyTts?: boolean;
   /** Parent TTS (WebSocket stream) — show Stop + block duplicate pending */
   agentVoiceBusy?: boolean;
+  /** Keep mic open and allow interrupting streamed agent TTS */
+  duplex?: boolean;
   disabled?: boolean;
 };
 
@@ -31,6 +33,7 @@ export function VoiceBridge({
   onSpeakingChange,
   playReplyTts = true,
   agentVoiceBusy = false,
+  duplex = true,
   disabled,
 }: VoiceBridgeProps) {
   const [review, setReview] = useState(true);
@@ -56,8 +59,10 @@ export function VoiceBridge({
   const voice = useVoice({
     sttLang,
     ttsLang,
+    duplex,
     onTranscript: async (text, meta) => {
-      if (pending.current) return;
+      if (pending.current && !meta.interrupted) return;
+      pending.current = true;
       stopMicRef.current();
       if (review) { setDraft({text, interrupted: meta.interrupted}); return; }
       await submit(text, meta);
@@ -74,7 +79,16 @@ export function VoiceBridge({
   }, [state, onSpeakingChange]);
 
   useEffect(() => {
-    if (!playReplyTts) return;
+    if (duplex && agentVoiceBusy && state === "idle" && !pending.current && !disabled) {
+      start();
+    }
+  }, [duplex, agentVoiceBusy, state, start, disabled]);
+
+  useEffect(() => {
+    if (!playReplyTts) {
+      pending.current = false;
+      return;
+    }
     if (pending.current && lastReplyText) {
       pending.current = false;
       void speak(lastReplyText);
@@ -92,7 +106,7 @@ export function VoiceBridge({
   };
 
   const handleMainButton = () => {
-    if (state === "idle" && !agentVoiceBusy) {
+    if (state === "idle") {
       start();
     } else {
       resetVoice();
