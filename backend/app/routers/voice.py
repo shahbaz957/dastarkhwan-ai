@@ -50,6 +50,18 @@ def _prepare_tts_text(text: str, lang: str) -> str:
     return cleaned
 
 
+async def iter_tts_audio(text: str, lang: str, voice_override: str | None = None):
+    """Stream MP3 fragments from edge-tts (for WebSocket playback)."""
+    spoken = _prepare_tts_text(text, lang)
+    if not spoken:
+        return
+    voice = _pick_edge_voice(lang, voice_override)
+    communicate = edge_tts.Communicate(spoken, voice=voice, rate="+0%")
+    async for chunk in communicate.stream():
+        if chunk["type"] == "audio":
+            yield chunk["data"]
+
+
 def _pick_edge_voice(lang: str, override: str | None) -> str:
     if override:
         return override

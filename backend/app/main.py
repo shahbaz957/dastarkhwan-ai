@@ -10,6 +10,7 @@ from app.models import MenuItemModel
 from app.agent.graph import build_graph, postgres_checkpointer
 from app.ops.inventory import refresh_expiry_alerts
 from app.routers.chat import router as chat_router
+from app.routers.chat_ws import router as chat_ws_router
 from app.routers.orders import router as orders_router
 from app.routers.reservations import router as reservations_router
 from app.routers.admin import router as admin_router
@@ -39,6 +40,7 @@ app.add_middleware(
 )
 
 app.include_router(chat_router)
+app.include_router(chat_ws_router)
 app.include_router(orders_router)
 app.include_router(reservations_router)
 app.include_router(admin_router)

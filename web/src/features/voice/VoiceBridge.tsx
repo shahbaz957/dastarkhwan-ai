@@ -12,6 +12,8 @@ type VoiceBridgeProps = {
   onTranscript: (text: string, opts?: { interrupted?: boolean }) => Promise<void>;
   onVoiceRating?: (rating: number, tags?: string[]) => Promise<void>;
   onSpeakingChange?: (speaking: boolean) => void;
+  /** When false, parent plays TTS (e.g. sentence queue after WebSocket reply). */
+  playReplyTts?: boolean;
   disabled?: boolean;
 };
 
@@ -22,6 +24,7 @@ export function VoiceBridge({
   ttsLang = "ur-PK",
   onTranscript,
   onSpeakingChange,
+  playReplyTts = true,
   disabled,
 }: VoiceBridgeProps) {
   const pending = useRef(false);
@@ -51,11 +54,15 @@ export function VoiceBridge({
   }, [state, onSpeakingChange]);
 
   useEffect(() => {
+    if (!playReplyTts) {
+      if (pending.current && lastReplyText) pending.current = false;
+      return;
+    }
     if (pending.current && lastReplyText) {
       pending.current = false;
       void speak(lastReplyText);
     }
-  }, [lastReplyText, lastReplySeq, speak]);
+  }, [lastReplyText, lastReplySeq, speak, playReplyTts]);
 
   const handleMainButton = () => {
     if (state === "idle") {

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import * as api from "@/lib/api";
 import { useCustomer } from "@/context/CustomerContext";
+import { AgentActivity } from "@/components/AgentActivity";
 import { VoiceButtonSlot } from "@/components/VoiceButtonSlot";
 import {
   readVoiceInputLang,
@@ -22,6 +23,8 @@ export default function ChatPage() {
     messages,
     chatLoading,
     chatError,
+    agentSteps,
+    voiceActivityPhase,
     lastReplyText,
     lastReplySeq,
     sendChatMessage,
@@ -129,17 +132,23 @@ export default function ChatPage() {
 
   const totalQty = cart.items.reduce((sum, i) => sum + i.qty, 0);
 
-  const stateDot = chatLoading
-    ? "bg-terracotta animate-pulse"
-    : speaking
+  const agentBusy =
+    chatLoading || agentSteps.some((s) => s.status === "active") || voiceActivityPhase !== "idle";
+
+  const stateDot = agentBusy || speaking
     ? "bg-terracotta animate-pulse"
     : "bg-emerald-brand";
 
-  const stateLabel = chatLoading
-    ? "Thinking..."
-    : speaking
-    ? "Speaking..."
-    : "Ready";
+  const stateLabel =
+    voiceActivityPhase === "playing" || speaking
+      ? "Speaking..."
+      : voiceActivityPhase === "preparing"
+        ? "Voice prep…"
+        : chatLoading
+          ? "Thinking..."
+          : agentSteps.length > 0
+            ? "Working…"
+            : "Ready";
 
   return (
     <div className="mx-auto grid max-w-6xl grid-cols-1 gap-6 lg:grid-cols-12">
@@ -240,6 +249,16 @@ export default function ChatPage() {
             {voiceRatingNotice}
           </div>
         )}
+
+        <AgentActivity
+          steps={agentSteps}
+          visible={
+            chatLoading ||
+            agentSteps.length > 0 ||
+            voiceActivityPhase !== "idle"
+          }
+          voicePhase={voiceActivityPhase}
+        />
 
         {/* Message List */}
         <div className="flex-1 space-y-3.5 overflow-y-auto p-5">
@@ -342,6 +361,7 @@ export default function ChatPage() {
             ttsLang={voiceOutputLang}
             disabled={chatLoading}
             onSpeakingChange={setSpeaking}
+            playReplyTts={false}
             onTranscript={(text, opts) =>
               sendChatMessage(text, "voice", opts)
             }

@@ -14,6 +14,8 @@ import {
   readVoiceOutputLang,
   toApiSpeechLang,
 } from "@/features/voice/languagePrefs";
+import { speakTextQueued } from "@/features/voice/ttsQueue";
+import { sendChatWebSocket, type AgentActivityStep } from "@/lib/chatWs";
 import type {
   Cart,
   ChatMessage,
@@ -54,6 +56,8 @@ interface CustomerContextValue {
   messages: ChatMessage[];
   chatLoading: boolean;
   chatError: string | null;
+  agentSteps: AgentActivityStep[];
+  voiceActivityPhase: "idle" | "preparing" | "playing";
   lastReplyText: string | null;
   lastReplySeq: number;
 
@@ -124,6 +128,10 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [chatLoading, setChatLoading] = useState<boolean>(false);
   const [chatError, setChatError] = useState<string | null>(null);
+  const [agentSteps, setAgentSteps] = useState<AgentActivityStep[]>([]);
+  const [voiceActivityPhase, setVoiceActivityPhase] = useState<
+    "idle" | "preparing" | "playing"
+  >("idle");
   const [lastReplyText, setLastReplyText] = useState<string | null>(null);
   const [lastReplySeq, setLastReplySeq] = useState<number>(0);
 
@@ -326,17 +334,19 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
       };
       setMessages((prev) => [...prev, userMsg]);
       setChatLoading(true);
+      setAgentSteps([]);
+      setVoiceActivityPhase("idle");
 
-      try {
-        const res = await api.sendChat({
-          session_id: sid,
-          message: trimmed,
-          channel,
-          ...(opts?.interrupted ? { interrupted: true } : {}),
-          input_language: toApiSpeechLang(readVoiceInputLang()),
-          reply_language: toApiSpeechLang(readVoiceOutputLang()),
-        });
+      const chatPayload = {
+        session_id: sid,
+        message: trimmed,
+        channel,
+        ...(opts?.interrupted ? { interrupted: true } : {}),
+        input_language: toApiSpeechLang(readVoiceInputLang()),
+        reply_language: toApiSpeechLang(readVoiceOutputLang()),
+      } as const;
 
+      const applyChatResponse = (res: Awaited<ReturnType<typeof api.sendChat>>) => {
         if (res.session_id && res.session_id !== sid) {
           setSessionId(res.session_id);
           localStorage.setItem(STORAGE_KEYS.sessionId, res.session_id);
@@ -344,7 +354,6 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
 
         if (res.cart) {
           setCart(res.cart);
-          // Sync any new person_labels returned by backend into our people list
           const backendLabels = res.cart.items
             .map((i) => i.person_label)
             .filter((l): l is string => Boolean(l));
@@ -383,7 +392,6 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
         };
         setMessages((prev) => [...prev, botMsg]);
 
-        // If the backend already placed an order during chat
         if (res.order_id) {
           setTrackedOrders((prev) => {
             if (prev.some((o) => o.order_id === res.order_id)) return prev;
@@ -401,14 +409,48 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
             ];
           });
         }
+      };
+
+      const runVoiceReply = (replyText: string) => {
+        if (channel !== "voice" || !replyText.trim()) return;
+        const ttsLang = readVoiceOutputLang();
+        setVoiceActivityPhase("playing");
+        void speakTextQueued(replyText, ttsLang).finally(() => {
+          setVoiceActivityPhase("idle");
+          window.setTimeout(() => setAgentSteps([]), 600);
+        });
+      };
+
+      try {
+        let res: Awaited<ReturnType<typeof api.sendChat>>;
+
+        if (!api.USE_MOCKS) {
+          try {
+            res = await sendChatWebSocket(chatPayload, {
+              onStep: (step) => setAgentSteps((prev) => [...prev, step]),
+              onTtsBegin: () => setVoiceActivityPhase("preparing"),
+              onTtsEnd: () =>
+                setVoiceActivityPhase((p) => (p === "playing" ? "playing" : "idle")),
+            });
+          } catch {
+            res = await api.sendChat(chatPayload);
+          }
+        } else {
+          res = await api.sendChat(chatPayload);
+        }
+
+        applyChatResponse(res);
+        setChatLoading(false);
+        runVoiceReply(res.reply_text);
       } catch (err) {
         setChatError(
           err instanceof Error
             ? err.message
             : "Could not reach Dastarkhwan AI. Please try again."
         );
-      } finally {
         setChatLoading(false);
+        setAgentSteps([]);
+        setVoiceActivityPhase("idle");
       }
     },
     [sessionId]
@@ -517,6 +559,8 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
       messages,
       chatLoading,
       chatError,
+      agentSteps,
+      voiceActivityPhase,
       lastReplyText,
       lastReplySeq,
       needsConfirmation,
@@ -555,6 +599,8 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
       messages,
       chatLoading,
       chatError,
+      agentSteps,
+      voiceActivityPhase,
       lastReplyText,
       lastReplySeq,
       needsConfirmation,

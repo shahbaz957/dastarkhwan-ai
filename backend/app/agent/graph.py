@@ -59,6 +59,41 @@ def graph_config(session_id: str) -> dict[str, dict[str, str]]:
     }
 
 
+def build_graph_input(graph: Any, state: DastarkhwanAgentState) -> tuple[dict[str, Any], dict[str, dict[str, str]]]:
+    """Shared input preparation for invoke and stream (session recovery, thread id)."""
+    session_id = state.get("session_id", "")
+    config = graph_config(session_id)
+    snapshot = graph.get_state(config)
+    prior_values = snapshot.values or {}
+    prior_cart = prior_values.get("cart") or []
+    has_cart_items = bool(
+        prior_cart.get("items") if isinstance(prior_cart, dict) else prior_cart
+    )
+    recoverable = bool(
+        prior_values.get("session_id") == session_id
+        and not prior_values.get("order_id")
+        and has_cart_items
+    )
+    reconnect_event = recoverable and session_id not in _active_sessions
+    input_state = {**state, "reconnect_event": reconnect_event}
+    return input_state, config
+
+
+def stream_graph_nodes(
+    graph: Any,
+    state: DastarkhwanAgentState,
+) -> Iterator[tuple[str, Any]]:
+    """Yield ``(\"node\", node_name)`` then ``(\"final\", state_values)``."""
+    input_state, config = build_graph_input(graph, state)
+    session_id = state.get("session_id", "")
+    for chunk in graph.stream(input_state, config=config, stream_mode="updates"):
+        for node_name in chunk:
+            yield ("node", node_name)
+    final = graph.get_state(config).values or {}
+    _active_sessions.add(session_id)
+    yield ("final", final)
+
+
 def invoke_graph(
     graph: Any,
     state: DastarkhwanAgentState,
@@ -75,19 +110,7 @@ def invoke_graph(
         _active_sessions.add(session_id)
         return result
 
-    snapshot = graph.get_state(config)
-    prior_values = snapshot.values or {}
-    prior_cart = prior_values.get("cart") or []
-    has_cart_items = bool(
-        prior_cart.get("items") if isinstance(prior_cart, dict) else prior_cart
-    )
-    recoverable = bool(
-        prior_values.get("session_id") == session_id
-        and not prior_values.get("order_id")
-        and has_cart_items
-    )
-    reconnect_event = recoverable and session_id not in _active_sessions
-    input_state = {**state, "reconnect_event": reconnect_event}
+    input_state, config = build_graph_input(graph, state)
     result = graph.invoke(input_state, config=config)
     _active_sessions.add(session_id)
     return result
