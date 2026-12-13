@@ -74,6 +74,7 @@ class DastarkhwanAgentState(CoreAgentState, total=False):
     recovered_session: bool
     reconnect_event: bool
     recovery_verification_pending: bool
+    order_history_start: int
 
 
 def cart_as_payload(state: dict[str, Any]) -> dict[str, Any]:
