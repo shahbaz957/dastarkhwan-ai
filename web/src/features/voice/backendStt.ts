@@ -94,6 +94,7 @@ export async function startBackendStt({
   let rotating = false;
 
   const uploadSegment = async (blob: Blob, hadSpeech: boolean) => {
+    if (stopped) return;
     if (!hadSpeech || blob.size < MIN_BLOB_BYTES) {
       onResult("", "");
       return;
@@ -120,9 +121,11 @@ export async function startBackendStt({
       }
       const data = (await res.json()) as { text?: string };
       const text = (data.text ?? "").trim();
+      if (stopped) return;
+      if (!text) { onError("no-speech", "I did not catch that. Tap Voice to try again."); return; }
       onResult(text, "");
     } catch {
-      onError("network", "Could not reach voice transcription server.");
+      if (!stopped) onError("network", "Could not reach voice transcription server.");
     }
   };
 
