@@ -6,6 +6,41 @@ from sqlalchemy.orm import Session
 from app.agent.order_node import _extract_qty
 from app.agent.state import DastarkhwanAgentState
 from app.models import MenuItemModel
+from app.agent.order_node import NUMBER_WORDS, find_menu_mentions, normalize_menu_text, quantity_before
+
+
+
+# Match explicit SET commands only. Number-before-item requests remain additive.
+_NUMBER = r"(?:\d+|" + "|".join(map(re.escape, sorted(NUMBER_WORDS, key=len, reverse=True))) + ")"
+
+
+def parse_quantity_edit(message: str) -> tuple[str, int] | None:
+    text = normalize_menu_text(message).strip().rstrip(".!?،۔").strip()
+    patterns = (
+        rf"(?P<item>.+?)\s+(?P<qty>{_NUMBER})\s+(?:کر\s*(?:دو|دیں|دے)|کرو|kar\s*(?:do|dein|den)|kardo|kar\s+de|karo)",
+        rf"(?:set|change|make)\s+(?:the\s+)?(?P<item>.+?)\s+(?:quantity\s+)?to\s+(?P<qty>{_NUMBER})",
+    )
+    for pattern in patterns:
+        match = re.fullmatch(pattern, text)
+        if not match:
+            continue
+        item = match.group("item").strip()
+        # Do not reinterpret explicit additions, negations, removals, or group orders.
+        if re.search(r"\b(?:add|more|extra|also|aur|bhi|not|no|nahi|nahin|mat|remove|cancel|person|and)\b|اور|مزید|بھی|ایڈ|شامل|نہیں|ہٹا|مت\s", item):
+            return None
+        token = match.group("qty")
+        qty = int(token) if token.isdecimal() else NUMBER_WORDS[token]
+        return item, qty
+    return None
+
+
+def resolve_quantity_edit(edit: tuple[str, int], menu) -> tuple[str, int] | None:
+    item, qty = edit
+    # Only accept an exact, unambiguous menu reference. Never guess a dish.
+    matches = find_menu_mentions(item, menu)
+    if len(matches) != 1 or matches[0][0] != 0 or matches[0][1] != len(item):
+        return None
+    return matches[0][2].id, qty
 
 
 def evaluate_order(state: DastarkhwanAgentState, db: Session) -> dict:
@@ -17,11 +52,21 @@ def evaluate_order(state: DastarkhwanAgentState, db: Session) -> dict:
     pending_clarify_kind: str | None = None
     pending_clarify_qty: int = 1
 
-    for turn in state.get("messages", state.get("transcript", [])):
+    messages = state.get("messages", state.get("transcript", []))
+    history_start = max(0, int(state.get("order_history_start", 0) or 0))
+    for turn in messages[history_start:]:
         if turn.get("role") != "user":
             continue
-        text = str(turn.get("content", "")).lower()
+        text = normalize_menu_text(str(turn.get("content", "")))
         group_edit = bool(re.search(r"\bperson\s*\d+\b", text) and re.search(r"\b(no|without|remove|kam|bina)\s+mayo\b", text))
+        edit = parse_quantity_edit(text)
+        if edit is not None:
+            resolved = resolve_quantity_edit(edit, menu)
+            if resolved is not None:
+                item_id, qty = resolved
+                if 1 <= qty <= 20 and requested.get(item_id, 0) > 0:
+                    requested[item_id] = qty
+            continue
 
         if pending_clarify_kind == "biryani":
             resolved_id = (
@@ -67,29 +112,10 @@ def evaluate_order(state: DastarkhwanAgentState, db: Session) -> dict:
             pending_clarify_qty = _extract_qty(text, allow_do=True)
             continue
 
-        # Match non-overlapping longest spans across menu items
-        mentions = []
-        for item in menu:
-            terms = [item.name, item.id, item.id.replace("_", " "), *(item.aliases or [])]
-            for term in sorted({t for t in terms if t}, key=len, reverse=True):
-                match = re.search(re.escape(term.lower()), text)
-                if match:
-                    mentions.append((match.start(), match.end(), item))
-        selected = []
-        for hit in sorted(mentions, key=lambda h: (h[0], -(h[1] - h[0]))):
-            if any(hit[0] < prev[1] and hit[1] > prev[0] for prev in selected):
-                continue
-            if not any(hit[2].id == prev[2].id for prev in selected):
-                selected.append(hit)
-
-        deal_items = [h[2] for h in selected if h[2].type == "deal"]
-        if deal_items:
-            slot_ids = {c.get("item_id") for d in deal_items for s in (d.slots or []) for c in s.get("choices", [])}
-            selected = [h for h in selected if h[2].type == "deal" or h[2].id not in slot_ids]
-
-        for idx, (start, _, item) in enumerate(selected):
-            prev_end = selected[idx - 1][1] if idx else 0
-            before = text[prev_end:start]
+        mentions = find_menu_mentions(text, menu)
+        for index, (start, end, item) in enumerate(mentions):
+            previous_end = mentions[index - 1][1] if index else 0
+            prefix = text[previous_end:start]
             if any(t in text for t in ("spicy", "tez mirch", "تیز مرچ")):
                 requested_spice[item.id] = "spicy"
             elif any(t in text for t in ("mild", "kam mirch", "not spicy", "کم مرچ", "ہلکی مرچ")):
@@ -115,10 +141,10 @@ def evaluate_order(state: DastarkhwanAgentState, db: Session) -> dict:
                         break
             if group_edit:
                 continue
-            qty_source = before if len(selected) > 1 else text
-            qty = _extract_qty(qty_source, allow_do=("deal" not in qty_source))
-            if re.search(r"\b(remove|hata|nikaal|cancel)\b", text) or any(w in text for w in ("ہٹا", "نکال")):
-                requested[item.id] = max(0, requested.get(item.id, 0) - qty)
+            qty = 1 if item.type == "deal" else quantity_before(prefix)
+            if re.search(r"\b(remove|hata|nikaal|cancel)\b|ہٹا|نکال", text):
+                remove_qty = quantity_before(prefix, default=None)
+                requested[item.id] = (0 if remove_qty is None else max(0, requested.get(item.id, 0) - remove_qty))
             else:
                 requested[item.id] = requested.get(item.id, 0) + qty
     from app.agent.state import cart_as_payload
