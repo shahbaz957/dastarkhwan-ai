@@ -175,7 +175,7 @@ export interface VoiceBridgeProps {
   onTranscript: (
     text: string,
     opts?: { interrupted?: boolean }
-  ) => Promise<void>;
+  ) => Promise<string | null>;
   onVoiceRating?: (rating: number, tags?: string[]) => Promise<void>;
   disabled?: boolean;
 }
