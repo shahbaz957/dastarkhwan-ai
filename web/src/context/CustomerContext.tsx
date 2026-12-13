@@ -201,7 +201,10 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
 
       const savedOrders = localStorage.getItem(STORAGE_KEYS.orders);
       if (savedOrders) {
-        setTrackedOrders(JSON.parse(savedOrders) as TrackedOrder[]);
+        const parsed = JSON.parse(savedOrders) as TrackedOrder[];
+        setTrackedOrders(
+          parsed.filter((o) => api.isTrackableOrderId(o.order_id))
+        );
       }
 
       const savedPeople = localStorage.getItem(STORAGE_KEYS.people);
@@ -415,12 +418,12 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
         };
         setMessages((prev) => [...prev, botMsg]);
 
-        if (res.order_id) {
+        if (api.isTrackableOrderId(res.order_id)) {
           setTrackedOrders((prev) => {
             if (prev.some((o) => o.order_id === res.order_id)) return prev;
             return [
               {
-                order_id: res.order_id!,
+                order_id: res.order_id,
                 status: res.order_status || "placed",
                 eta_minutes: res.eta_minutes ?? null,
                 scheduled_for: res.scheduled_for ?? null,
@@ -533,6 +536,12 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
         scheduled_for: effectiveScheduled,
         order_type: effectiveScheduled ? "pickup" : "immediate",
       });
+
+      if (!api.isTrackableOrderId(res.order_id) || res.status === "rejected") {
+        throw new Error(
+          "Order could not be confirmed. Please check your cart and try again."
+        );
+      }
 
       const newOrder: TrackedOrder = {
         order_id: res.order_id,

@@ -87,12 +87,16 @@ async def chat_websocket(websocket: WebSocket) -> None:
             seen_nodes: list[str] = []
             final_values: dict[str, Any] | None = None
 
-            while True:
-                item = await asyncio.to_thread(runner.next_item)
-                if item is None:
-                    break
-                kind, data = item
-                if kind == "node":
+            try:
+                while True:
+                    item = await asyncio.to_thread(runner.next_item)
+                    if item is None:
+                        break
+                    kind, data = item
+                    if kind != "node":
+                        if kind == "final":
+                            final_values = data if isinstance(data, dict) else {}
+                        continue
                     node = str(data)
                     if seen_nodes:
                         await websocket.send_json(
@@ -112,8 +116,15 @@ async def chat_websocket(websocket: WebSocket) -> None:
                             "status": "active",
                         }
                     )
-                elif kind == "final":
-                    final_values = data if isinstance(data, dict) else {}
+            except Exception as exc:
+                await websocket.send_json(
+                    {
+                        "type": "error",
+                        "message": "Unable to process chat turn",
+                        "detail": str(exc),
+                    }
+                )
+                continue
 
             if seen_nodes:
                 await websocket.send_json(

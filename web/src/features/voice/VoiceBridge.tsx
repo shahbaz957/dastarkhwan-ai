@@ -125,7 +125,7 @@ export function VoiceBridge({
             Stop
           </button>
         )}
-        {(error || agentVoiceBusy) && (
+        {(error || agentVoiceBusy || Boolean(disabled)) && (
           <button
             type="button"
             onClick={() => {

@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useCustomer, type TrackedOrder } from "@/context/CustomerContext";
 import { OrderStatusCard } from "@/components/OrderStatusCard";
+import { isTrackableOrderId } from "@/lib/api";
 
 export default function OrdersPage() {
   const { trackedOrders } = useCustomer();
@@ -15,7 +16,7 @@ export default function OrdersPage() {
     ...manualOrders.filter(
       (m) => !trackedOrders.some((t) => t.order_id === m.order_id)
     ),
-  ];
+  ].filter((o) => isTrackableOrderId(o.order_id));
 
   const advancePickups = allOrders.filter(
     (o) => Boolean(o.scheduled_for) || o.order_type === "pickup"

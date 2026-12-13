@@ -19,6 +19,7 @@ from app.agent.router import router_node
 from app.agent.state import (
     DastarkhwanAgentState,
     canonicalize_update,
+    cart_as_payload,
     state_for_node,
 )
 from app.agent.substitution import substitute_item
@@ -160,7 +161,7 @@ def _capture_user_turn(state: DastarkhwanAgentState) -> dict:
         customer = dict(update["customer"])
         customer["name"] = name_match.group(1).strip(" '-")
         update["customer"] = customer
-    current_cart = state.get("cart") or {"items": [], "subtotal": 0, "tax": 0, "total": 0}
+    current_cart = cart_as_payload(state)
     update["cart"] = list(current_cart.get("items", []))
     update["cart_totals"] = {
         key: int(current_cart.get(key, 0) or 0)
@@ -204,7 +205,7 @@ def _prefers_urdu(state: DastarkhwanAgentState) -> bool:
 
 
 def _recover_session_node(state: DastarkhwanAgentState) -> dict:
-    cart = state.get("cart") or {"items": [], "subtotal": 0, "tax": 0, "total": 0}
+    cart = cart_as_payload(state)
     if not cart.get("items"):
         return {
             "reconnect_event": False,
@@ -227,12 +228,14 @@ def _recover_session_node(state: DastarkhwanAgentState) -> dict:
         "recovered_session": True,
         "recovery_verification_pending": True,
         "needs_confirmation": False,
+        "handoff": False,
+        "handoff_reason": None,
         "reply_text": reply_text,
     }
 
 
 def _verify_recovered_cart_node(state: DastarkhwanAgentState) -> dict:
-    cart = state.get("cart") or {"items": [], "subtotal": 0, "tax": 0, "total": 0}
+    cart = cart_as_payload(state)
     if not cart.get("items"):
         return {
             "recovery_verification_pending": False,
@@ -294,7 +297,7 @@ def _verify_recovered_cart_node(state: DastarkhwanAgentState) -> dict:
 
 
 def _route_after_recovery_verification(state: DastarkhwanAgentState) -> str:
-    if not (state.get("cart") or {}).get("items"):
+    if not cart_as_payload(state).get("items"):
         return "router"
     return "barge_in" if state.get("interrupted") else "finish"
 
@@ -826,7 +829,7 @@ def _route_after_tools(state: DastarkhwanAgentState) -> str:
         return "handoff"
     if state.get("sold_out_item_id"):
         return "substitution"
-    if not state.get("needs_confirmation") or not state.get("cart"):
+    if not state.get("needs_confirmation") or not cart_as_payload(state).get("items"):
         return "finish"
     return "verifier"
 

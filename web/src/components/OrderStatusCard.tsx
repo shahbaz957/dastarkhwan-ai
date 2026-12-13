@@ -32,6 +32,11 @@ export function OrderStatusCard({ tracked }: { tracked: TrackedOrder }) {
   const [updatedAt, setUpdatedAt] = useState("");
 
   const fetchStatus = useCallback(async () => {
+    if (!api.isTrackableOrderId(tracked.order_id)) {
+      setError("This order ID is invalid. Remove it or track a valid ID.");
+      setLoading(false);
+      return;
+    }
     try {
       const res = await api.getOrderStatus(tracked.order_id);
       setOrder(res);

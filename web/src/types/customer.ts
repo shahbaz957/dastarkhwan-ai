@@ -92,7 +92,7 @@ export interface OrderConfirmRequest {
 }
 
 export interface OrderConfirmResponse {
-  order_id: string;
+  order_id: string | null;
   status: string;
   eta_minutes: number | null;
   can_cancel: boolean;

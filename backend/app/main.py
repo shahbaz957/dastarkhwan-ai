@@ -1,6 +1,10 @@
+import os
 from contextlib import asynccontextmanager
 
+from dotenv import load_dotenv
 from fastapi import FastAPI, Depends
+
+load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -52,7 +56,14 @@ app.include_router(voice_router)
 
 @app.get("/health")
 def health_check():
-    return {"ok": True, "mock": False}
+    tracing = os.getenv("LANGSMITH_TRACING", "").lower() in ("true", "1", "yes")
+    has_key = bool(os.getenv("LANGSMITH_API_KEY") or os.getenv("LANGCHAIN_API_KEY"))
+    return {
+        "ok": True,
+        "mock": False,
+        "langsmith_tracing_enabled": tracing and has_key,
+        "langsmith_agent_id": os.getenv("LANGSMITH_AGENT_ID") or None,
+    }
 
 @app.get("/db-health")
 def db_health(db: Session = Depends(get_db)):

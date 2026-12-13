@@ -24,6 +24,7 @@ export default function ChatPage() {
     messages,
     chatLoading,
     chatError,
+    confirmError,
     agentSteps,
     agentTurnStartedAt,
     voiceActivityPhase,
@@ -308,9 +309,9 @@ export default function ChatPage() {
             />
           )}
 
-          {chatError && (
+          {(chatError || confirmError) && (
             <div className="rounded-md border border-danger-border bg-danger-soft px-4 py-2.5 text-xs font-semibold text-danger">
-              {chatError}
+              {chatError || confirmError}
             </div>
           )}
 

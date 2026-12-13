@@ -116,6 +116,42 @@ function saveScheduledOrder(orderId: string, info: ScheduledMockInfo): void {
   }
 }
 
+/** FastAPI often returns `detail` as an object or validation array — never pass that to `Error` raw. */
+export function formatApiErrorDetail(detail: unknown): string {
+  if (detail == null) return "Request failed";
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    const parts = detail.map((item) => formatApiErrorDetail(item)).filter(Boolean);
+    return parts.length > 0 ? parts.join("; ") : "Request failed";
+  }
+  if (typeof detail === "object") {
+    const o = detail as Record<string, unknown>;
+    if (typeof o.msg === "string") return o.msg;
+    if (typeof o.error === "string") {
+      return typeof o.order_id === "string"
+        ? `${o.error} (${o.order_id})`
+        : o.error;
+    }
+    if (typeof o.message === "string") return o.message;
+    try {
+      return JSON.stringify(detail);
+    } catch {
+      return "Request failed";
+    }
+  }
+  return String(detail);
+}
+
+export function isTrackableOrderId(
+  orderId: string | null | undefined
+): orderId is string {
+  if (!orderId || typeof orderId !== "string") return false;
+  const trimmed = orderId.trim();
+  return (
+    trimmed.length > 0 && trimmed !== "null" && trimmed !== "undefined"
+  );
+}
+
 function recalcMockCart(cart: Cart): Cart {
   const subtotal = cart.items.reduce(
     (sum, item) => sum + (item.line_total ?? item.unit_price * item.qty),
@@ -141,14 +177,17 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   });
 
   if (!res.ok) {
-    let detail = `Request failed (${res.status})`;
+    let detail: unknown = `Request failed (${res.status})`;
     try {
-      const errBody = await res.json();
-      detail = errBody.detail || errBody.error || detail;
+      const errBody = (await res.json()) as {
+        detail?: unknown;
+        error?: unknown;
+      };
+      detail = errBody.detail ?? errBody.error ?? detail;
     } catch {
       // ignore non-JSON error body
     }
-    throw new Error(detail);
+    throw new Error(formatApiErrorDetail(detail));
   }
 
   return res.json() as Promise<T>;
@@ -363,10 +402,21 @@ export async function confirmOrder(
   if (payload.scheduled_for) body.scheduled_for = payload.scheduled_for;
   if (payload.order_type) body.order_type = payload.order_type;
 
-  return apiFetch<OrderConfirmResponse>("/orders/confirm", {
+  const res = await apiFetch<OrderConfirmResponse>("/orders/confirm", {
     method: "POST",
     body: JSON.stringify(body),
   });
+
+  if (!isTrackableOrderId(res.order_id) || res.status === "rejected") {
+    const mismatches = res.evaluation?.mismatches ?? [];
+    const reason =
+      mismatches.length > 0
+        ? mismatches.map((m) => m.replaceAll("_", " ")).join(", ")
+        : "Add items to your cart and confirm only when the assistant asks.";
+    throw new Error(`Order could not be confirmed. ${reason}`);
+  }
+
+  return res;
 }
 
 export async function getOrderStatus(
