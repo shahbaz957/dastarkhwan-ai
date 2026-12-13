@@ -19,8 +19,10 @@ type QueueOrder = Awaited<ReturnType<typeof getKitchenQueue>>["orders"][number] 
 const NEXT_STATUS: Record<string, { next: string; label: string }> = {
   placed: { next: "accepted", label: "Accept Order" },
   accepted: { next: "preparing", label: "Start Preparing" },
+  due_soon: { next: "preparing", label: "Start Preparing" },
   preparing: { next: "ready", label: "Mark Ready" },
   ready: { next: "completed", label: "Complete Order" },
+  ready_for_pickup: { next: "picked_up", label: "Mark Picked Up" },
 };
 
 function formatWaiting(createdAt: string) {
@@ -92,7 +94,10 @@ export default function KitchenQueuePage() {
   async function handleMoveToLive(order: QueueOrder) {
     setUpdatingId(order.order_id);
     try {
-      await updateOrderStatus(order.order_id, { status: "accepted" });
+      await updateOrderStatus(order.order_id, {
+        status: "accepted",
+        scheduled_for: null,
+      });
       setOrders((prev) =>
         prev.map((o) =>
           o.order_id === order.order_id
@@ -121,13 +126,17 @@ export default function KitchenQueuePage() {
   }
 
   const liveOrders = orders
-    .filter((o) => !o.scheduled_for && o.status !== "completed")
+    .filter(
+      (o) =>
+        !["scheduled", "due_soon"].includes(o.status) &&
+        o.status !== "completed"
+    )
     .sort((a, b) => Number(a.evaluation.passed) - Number(b.evaluation.passed));
 
   const scheduledOrders = orders
-    .filter((o) => Boolean(o.scheduled_for) && o.status !== "completed")
+    .filter((o) => ["scheduled", "due_soon"].includes(o.status))
     .sort((a, b) =>
-      String(a.scheduled_for).localeCompare(String(b.scheduled_for))
+      String(a.scheduled_for || "").localeCompare(String(b.scheduled_for || ""))
     );
 
   const completedOrders = orders.filter((o) => o.status === "completed");

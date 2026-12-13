@@ -22,6 +22,8 @@ from app.routers.feedback import router as feedback_router
 from app.routers.inventory import router as inventory_router
 from app.routers.handoffs import router as handoffs_router
 from app.routers.analytics import router as analytics_router
+from app.routers.admin_agent import router as admin_agent_router
+from app.routers.auth import router as auth_router
 from app.routers.voice import router as voice_router
 
 
@@ -52,6 +54,8 @@ app.include_router(feedback_router)
 app.include_router(inventory_router)
 app.include_router(handoffs_router)
 app.include_router(analytics_router)
+app.include_router(admin_agent_router)
+app.include_router(auth_router)
 app.include_router(voice_router)
 
 @app.get("/health")

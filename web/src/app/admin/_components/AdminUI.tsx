@@ -30,9 +30,38 @@ export function PageHeader({
 
 export function LoadingState({ label = "Loading data..." }: { label?: string }) {
   return (
-    <div className="admin-card p-10 text-center">
-      <Spinner className="mb-3 border-admin-border border-t-admin-brand" />
-      <p className="text-lg font-medium text-admin-text-muted">{label}</p>
+    <div className="space-y-6" aria-busy="true" aria-label={label}>
+      <div className="flex items-center justify-between gap-4">
+        <div className="space-y-2">
+          <div className="h-7 w-52 rounded-md bg-admin-surface-muted animate-pulse" />
+          <div className="h-4 w-72 rounded-md bg-admin-surface-muted animate-pulse" />
+        </div>
+        <div className="inline-flex items-center gap-2 rounded-md border border-admin-border bg-admin-surface px-3 py-1.5 text-sm font-medium text-admin-text-muted">
+          <Spinner className="h-4 w-4 border-admin-border border-t-admin-brand" />
+          <span>{label}</span>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        {[0, 1, 2, 3].map((idx) => (
+          <div key={idx} className="admin-card p-5 space-y-3 animate-pulse">
+            <div className="h-3.5 w-24 rounded bg-admin-surface-muted" />
+            <div className="h-8 w-20 rounded bg-admin-surface-muted" />
+            <div className="h-3 w-32 rounded bg-admin-surface-muted" />
+          </div>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {[0, 1].map((idx) => (
+          <div key={idx} className="admin-card p-6 space-y-3 animate-pulse">
+            <div className="h-5 w-40 rounded bg-admin-surface-muted" />
+            <div className="h-10 w-full rounded bg-admin-surface-muted" />
+            <div className="h-10 w-5/6 rounded bg-admin-surface-muted" />
+            <div className="h-10 w-2/3 rounded bg-admin-surface-muted" />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.auth import require_admin
 from app.db import get_db
 from app.models import (
     FeedbackModel,
@@ -13,12 +14,13 @@ from app.models import (
     InventoryTransactionModel,
     OrderModel,
     PurchaseOrderModel,
+    RecipeModel,
 )
 from app.ops.inventory import InsufficientStockError, adjust_inventory, refresh_expiry_alerts
 from app.ops.purchasing import draft_purchase_order
 
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_admin)])
 
 
 class InventoryAdjustment(BaseModel):
@@ -34,8 +36,27 @@ class PurchaseOrderRequest(BaseModel):
     items: list[dict[str, Any]] = Field(default_factory=list)
 
 
+class InventoryCreate(BaseModel):
+    ingredient_id: str
+    name: str
+    unit: str = "kg"
+    stock: float = 0.0
+    low_threshold: float = 5.0
+    expiry_date: str | None = None
+    supplier: str | None = None
+
+
+class InventoryPatch(BaseModel):
+    name: str | None = None
+    unit: str | None = None
+    low_threshold: float | None = None
+    expiry_date: str | None = None
+    supplier: str | None = None
+
+
 class PurchaseOrderStatusPatch(BaseModel):
-    status: str
+    status: str | None = None
+    items: list[dict[str, Any]] | None = None
 
 
 def _purchase_order_payload(order: PurchaseOrderModel) -> dict[str, Any]:
@@ -119,15 +140,149 @@ def get_inventory_alerts(db: Session = Depends(get_db)) -> dict[str, Any]:
     }
 
 
+@router.post("/admin/inventory")
+def create_ingredient(
+    payload: InventoryCreate,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    ing_id = payload.ingredient_id.strip().lower().replace(" ", "_")
+    if not ing_id:
+        raise HTTPException(status_code=422, detail="ingredient_id is required")
+    if db.query(IngredientModel).filter(IngredientModel.ingredient_id == ing_id).first():
+        raise HTTPException(status_code=409, detail="Ingredient already exists")
+    ingredient = IngredientModel(
+        ingredient_id=ing_id,
+        name=payload.name.strip(),
+        unit=payload.unit.strip() or "kg",
+        stock=max(0.0, float(payload.stock)),
+        low_threshold=max(0.0, float(payload.low_threshold)),
+        expiry_date=payload.expiry_date or None,
+        supplier=payload.supplier or None,
+    )
+    db.add(ingredient)
+    db.commit()
+    db.refresh(ingredient)
+    return {
+        "ingredient_id": ingredient.ingredient_id,
+        "name": ingredient.name,
+        "unit": ingredient.unit,
+        "stock": ingredient.stock,
+        "low_threshold": ingredient.low_threshold,
+        "expiry_date": ingredient.expiry_date,
+        "supplier": ingredient.supplier,
+    }
+
+
+@router.patch("/admin/inventory/{ingredient_id}")
+def patch_ingredient(
+    ingredient_id: str,
+    payload: InventoryPatch,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    ingredient = (
+        db.query(IngredientModel)
+        .filter(IngredientModel.ingredient_id == ingredient_id)
+        .first()
+    )
+    if ingredient is None:
+        raise HTTPException(status_code=404, detail="Ingredient not found")
+    for field, value in payload.dict(exclude_unset=True).items():
+        if field == "low_threshold" and value is not None:
+            setattr(ingredient, field, max(0.0, float(value)))
+        else:
+            setattr(ingredient, field, value)
+    db.commit()
+    db.refresh(ingredient)
+    return {
+        "ingredient_id": ingredient.ingredient_id,
+        "name": ingredient.name,
+        "unit": ingredient.unit,
+        "stock": ingredient.stock,
+        "low_threshold": ingredient.low_threshold,
+        "expiry_date": ingredient.expiry_date,
+        "supplier": ingredient.supplier,
+    }
+
+
+@router.delete("/admin/inventory/{ingredient_id}")
+def delete_ingredient(
+    ingredient_id: str,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    ingredient = (
+        db.query(IngredientModel)
+        .filter(IngredientModel.ingredient_id == ingredient_id)
+        .first()
+    )
+    if ingredient is None:
+        raise HTTPException(status_code=404, detail="Ingredient not found")
+    used_in_recipe = db.query(RecipeModel).filter(RecipeModel.ingredient_id == ingredient_id).first()
+    if used_in_recipe:
+        raise HTTPException(
+            status_code=409,
+            detail="Ingredient is used in a recipe. Remove it from recipes before deleting.",
+        )
+    db.query(InventoryAlertModel).filter(InventoryAlertModel.ingredient_id == ingredient_id).delete()
+    db.delete(ingredient)
+    db.commit()
+    return {"ok": True, "ingredient_id": ingredient_id}
+
+
+@router.get("/admin/purchase-orders")
+def list_purchase_orders(db: Session = Depends(get_db)) -> dict[str, Any]:
+    orders = (
+        db.query(PurchaseOrderModel)
+        .order_by(PurchaseOrderModel.purchase_order_id.desc())
+        .all()
+    )
+    return {"purchase_orders": [_purchase_order_payload(order) for order in orders]}
+
+
+@router.get("/admin/purchase-orders/{purchase_order_id}")
+def get_purchase_order(
+    purchase_order_id: str,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    order = (
+        db.query(PurchaseOrderModel)
+        .filter(PurchaseOrderModel.purchase_order_id == purchase_order_id)
+        .first()
+    )
+    if order is None:
+        raise HTTPException(status_code=404, detail="Purchase order not found")
+    return _purchase_order_payload(order)
+
+
 @router.post("/admin/purchase-orders")
 def post_purchase_order(
     payload: PurchaseOrderRequest,
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     try:
+        if payload.items:
+            from uuid import uuid4
+            order = PurchaseOrderModel(
+                purchase_order_id=f"po_{uuid4().hex[:10]}",
+                status="draft",
+                created_by="admin",
+                items=payload.items,
+                requires_admin_approval=True,
+            )
+            db.add(order)
+            db.commit()
+            db.refresh(order)
+            return _purchase_order_payload(order)
         order = draft_purchase_order(db, ingredient_id=payload.ingredient_id)
+        if not order.items:
+            db.rollback()
+            raise HTTPException(
+                status_code=409,
+                detail="All ingredients are sufficiently stocked — no purchase order is needed right now.",
+            )
         db.commit()
         db.refresh(order)
+    except HTTPException:
+        raise
     except Exception:
         db.rollback()
         raise
@@ -147,13 +302,49 @@ def patch_purchase_order(
     )
     if order is None:
         raise HTTPException(status_code=404, detail="Purchase order not found")
-    if payload.status not in ("approved", "rejected"):
-        raise HTTPException(status_code=422, detail="Status must be approved or rejected")
-    order.status = payload.status
-    order.requires_admin_approval = False
+    patch = payload.dict(exclude_unset=True)
+    if "items" in patch and patch["items"] is not None:
+        if order.status != "draft":
+            raise HTTPException(status_code=409, detail="Can only edit line items while PO is in draft")
+        order.items = patch["items"]
+    if "status" in patch and patch["status"] is not None:
+        next_status = patch["status"]
+        if next_status not in ("approved", "rejected", "received"):
+            raise HTTPException(status_code=422, detail="Status must be approved, rejected, or received")
+        if next_status == "received":
+            if order.status != "approved":
+                raise HTTPException(status_code=409, detail="Only approved purchase orders can be marked received")
+            for line in order.items or []:
+                ing_id = line.get("ingredient_id")
+                qty = float(line.get("qty") or 0)
+                if ing_id and qty > 0:
+                    ing = db.query(IngredientModel).filter(IngredientModel.ingredient_id == ing_id).first()
+                    if ing:
+                        adjust_inventory(ing, action="in", qty=qty, db=db)
+        order.status = next_status
+        order.requires_admin_approval = False
     db.commit()
     db.refresh(order)
     return _purchase_order_payload(order)
+
+
+@router.delete("/admin/purchase-orders/{purchase_order_id}")
+def delete_purchase_order(
+    purchase_order_id: str,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    order = (
+        db.query(PurchaseOrderModel)
+        .filter(PurchaseOrderModel.purchase_order_id == purchase_order_id)
+        .first()
+    )
+    if order is None:
+        raise HTTPException(status_code=404, detail="Purchase order not found")
+    if order.status not in ("draft", "rejected"):
+        raise HTTPException(status_code=409, detail="Only draft or rejected purchase orders can be deleted")
+    db.delete(order)
+    db.commit()
+    return {"ok": True, "purchase_order_id": purchase_order_id}
 
 
 @router.get("/admin/daily-summary")

@@ -189,3 +189,21 @@ class FeedbackModel(Base):
     tags = Column(JSON, default=list, nullable=False)
     failure_tags = Column(JSON, default=list, nullable=False)
     status = Column(String, nullable=False, default="recorded")
+
+
+# Stores audit records for admin and AI agent actions, enabling 1-click undo.
+class AdminAuditLogModel(Base):
+    __tablename__ = "admin_audit_logs"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    actor = Column(String, nullable=False, default="admin")
+    agent_name = Column(String, nullable=True)
+    tool_name = Column(String, nullable=False)
+    entity_type = Column(String, nullable=False)
+    entity_id = Column(String, nullable=True)
+    action = Column(String, nullable=False)
+    summary = Column(String, nullable=False)
+    before_state = Column(JSON, default=dict, nullable=True)
+    after_state = Column(JSON, default=dict, nullable=True)
+    undone = Column(Boolean, default=False, nullable=False)
+    created_at = Column(String, nullable=False)
