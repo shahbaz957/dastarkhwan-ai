@@ -245,9 +245,10 @@ export function ChatPanel() {
         <VoiceButtonSlot
           sessionId={sessionId}
           lastReplyText={lastReplyText}
+          playReplyTts={false}
           disabled={chatLoading}
           onTranscript={async (text, opts) => {
-            await sendChatMessage(text, "voice", opts);
+            return sendChatMessage(text, "voice", opts);
           }}
           onVoiceRating={async (rating, tags = []) => {
             const latestOrder = trackedOrders[0];
