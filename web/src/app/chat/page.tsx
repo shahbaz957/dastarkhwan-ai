@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import * as api from "@/lib/api";
 import { useCustomer } from "@/context/CustomerContext";
-import { AgentActivity } from "@/components/AgentActivity";
+import { AgentThinkingBubble } from "@/components/AgentThinkingBubble";
+import { BrandLogo } from "@/components/BrandLogo";
 import { VoiceButtonSlot } from "@/components/VoiceButtonSlot";
 import {
   readVoiceInputLang,
@@ -24,6 +25,7 @@ export default function ChatPage() {
     chatLoading,
     chatError,
     agentSteps,
+    agentTurnStartedAt,
     voiceActivityPhase,
     lastReplyText,
     lastReplySeq,
@@ -151,27 +153,13 @@ export default function ChatPage() {
             : "Ready";
 
   return (
-    <div className="mx-auto grid max-w-6xl grid-cols-1 gap-6 lg:grid-cols-12">
+    <div className="grid w-full grid-cols-1 gap-6 lg:grid-cols-12">
       {/* Main Chat Panel */}
       <div className="flex h-[74vh] flex-col overflow-hidden rounded-md border border-border-warm bg-surface shadow-sm sm:h-[78vh] lg:col-span-8">
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-warm px-5 py-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-md bg-brand-soft text-terracotta">
-              <svg
-                className="h-5 w-5"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth={1.8}
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-4l-4 4v-4z"
-                />
-              </svg>
-            </div>
+            <BrandLogo variant="icon" className="h-10 w-10" />
             <div>
               <h1 className="text-sm font-bold text-ink sm:text-base">
                 Dastarkhwan AI
@@ -250,16 +238,6 @@ export default function ChatPage() {
           </div>
         )}
 
-        <AgentActivity
-          steps={agentSteps}
-          visible={
-            chatLoading ||
-            agentSteps.length > 0 ||
-            voiceActivityPhase !== "idle"
-          }
-          voicePhase={voiceActivityPhase}
-        />
-
         {/* Message List */}
         <div className="flex-1 space-y-3.5 overflow-y-auto p-5">
           {messages.length === 0 && (
@@ -316,10 +294,14 @@ export default function ChatPage() {
             );
           })}
 
-          {chatLoading && (
-            <div className="inline-block rounded-md bg-surface-soft px-4 py-2.5 text-xs font-medium text-ink-muted">
-              Thinking...
-            </div>
+          {(chatLoading ||
+            agentSteps.length > 0 ||
+            voiceActivityPhase !== "idle") && (
+            <AgentThinkingBubble
+              steps={agentSteps}
+              startedAt={agentTurnStartedAt}
+              voicePhase={voiceActivityPhase}
+            />
           )}
 
           {chatError && (

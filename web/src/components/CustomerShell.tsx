@@ -6,6 +6,7 @@ import { CustomerProvider } from "@/context/CustomerContext";
 import { Navbar } from "./Navbar";
 import { SessionBanner } from "./SessionBanner";
 import { CartDrawer } from "./CartDrawer";
+import { PAGE_MAIN_CLASS } from "@/lib/layout";
 
 function CustomerShellInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -18,7 +19,7 @@ function CustomerShellInner({ children }: { children: React.ReactNode }) {
       <div className="min-h-screen bg-canvas text-ink">
         <Navbar />
         <SessionBanner />
-        <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+        <main className={PAGE_MAIN_CLASS}>
           {children}
         </main>
         <CartDrawer />

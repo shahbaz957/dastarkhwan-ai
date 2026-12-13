@@ -19,7 +19,7 @@ import {
   beginStreamingTts,
   endStreamingTts,
 } from "@/features/voice/ttsStream";
-import { speakTextQueued } from "@/features/voice/ttsQueue";
+import { speakText } from "@/features/voice/tts";
 import { sendChatWebSocket, type AgentActivityStep } from "@/lib/chatWs";
 import type {
   Cart,
@@ -62,6 +62,7 @@ interface CustomerContextValue {
   chatLoading: boolean;
   chatError: string | null;
   agentSteps: AgentActivityStep[];
+  agentTurnStartedAt: number | null;
   voiceActivityPhase: "idle" | "preparing" | "playing";
   lastReplyText: string | null;
   lastReplySeq: number;
@@ -134,9 +135,24 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
   const [chatLoading, setChatLoading] = useState<boolean>(false);
   const [chatError, setChatError] = useState<string | null>(null);
   const [agentSteps, setAgentSteps] = useState<AgentActivityStep[]>([]);
+  const [agentTurnStartedAt, setAgentTurnStartedAt] = useState<number | null>(
+    null
+  );
   const [voiceActivityPhase, setVoiceActivityPhase] = useState<
     "idle" | "preparing" | "playing"
   >("idle");
+
+  const upsertAgentStep = useCallback((step: AgentActivityStep) => {
+    setAgentSteps((prev) => {
+      const idx = prev.findIndex((s) => s.id === step.id);
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = step;
+        return next;
+      }
+      return [...prev, step];
+    });
+  }, []);
   const [lastReplyText, setLastReplyText] = useState<string | null>(null);
   const [lastReplySeq, setLastReplySeq] = useState<number>(0);
 
@@ -340,6 +356,7 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
       setMessages((prev) => [...prev, userMsg]);
       setChatLoading(true);
       setAgentSteps([]);
+      setAgentTurnStartedAt(Date.now());
       setVoiceActivityPhase("idle");
 
       const chatPayload = {
@@ -416,14 +433,19 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
         }
       };
 
+      const clearAgentTurn = () => {
+        setAgentSteps([]);
+        setAgentTurnStartedAt(null);
+        setVoiceActivityPhase("idle");
+      };
+
       const runVoiceReply = (replyText: string) => {
         if (channel !== "voice" || !replyText.trim()) return;
         const ttsLang = readVoiceOutputLang();
-        setVoiceActivityPhase("playing");
-        void speakTextQueued(replyText, ttsLang).finally(() => {
-          setVoiceActivityPhase("idle");
-          window.setTimeout(() => setAgentSteps([]), 600);
-        });
+        setVoiceActivityPhase("preparing");
+        void speakText(replyText, ttsLang, {
+          onStartPlay: () => setVoiceActivityPhase("playing"),
+        }).finally(clearAgentTurn);
       };
 
       try {
@@ -431,26 +453,35 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
 
         let usedWsTts = false;
         let wsTtsFailed = false;
-        const finishVoiceUi = () => {
-          setVoiceActivityPhase("idle");
-          window.setTimeout(() => setAgentSteps([]), 600);
-        };
-
         if (!api.USE_MOCKS) {
           try {
             res = await sendChatWebSocket(chatPayload, {
-              onStep: (step) => setAgentSteps((prev) => [...prev, step]),
+              onStep: upsertAgentStep,
               onTtsStreamUsed: () => {
                 usedWsTts = true;
               },
               onTtsBegin: () => {
                 usedWsTts = true;
-                setVoiceActivityPhase("playing");
+                setVoiceActivityPhase("preparing");
+                upsertAgentStep({
+                  id: "voice",
+                  label: "Preparing voice reply",
+                  status: "active",
+                });
                 beginStreamingTts();
               },
               onTtsChunk: (data) => appendStreamingTtsChunk(data),
               onTtsEnd: () => {
-                void endStreamingTts().finally(finishVoiceUi);
+                void endStreamingTts({
+                  onStartPlay: () => {
+                    setVoiceActivityPhase("playing");
+                    upsertAgentStep({
+                      id: "voice",
+                      label: "Speaking",
+                      status: "active",
+                    });
+                  },
+                }).finally(clearAgentTurn);
               },
               onTtsError: () => {
                 wsTtsFailed = true;
@@ -467,6 +498,8 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
         setChatLoading(false);
         if (channel === "voice" && (!usedWsTts || wsTtsFailed)) {
           runVoiceReply(res.reply_text);
+        } else if (channel !== "voice") {
+          clearAgentTurn();
         }
       } catch (err) {
         setChatError(
@@ -475,11 +508,10 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
             : "Could not reach Dastarkhwan AI. Please try again."
         );
         setChatLoading(false);
-        setAgentSteps([]);
-        setVoiceActivityPhase("idle");
+        clearAgentTurn();
       }
     },
-    [sessionId]
+    [sessionId, upsertAgentStep]
   );
 
   const confirmCurrentOrder = useCallback(async () => {
@@ -586,6 +618,7 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
       chatLoading,
       chatError,
       agentSteps,
+      agentTurnStartedAt,
       voiceActivityPhase,
       lastReplyText,
       lastReplySeq,
@@ -626,6 +659,7 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
       chatLoading,
       chatError,
       agentSteps,
+      agentTurnStartedAt,
       voiceActivityPhase,
       lastReplyText,
       lastReplySeq,

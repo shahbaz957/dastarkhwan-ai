@@ -346,7 +346,7 @@ export default function MenuPage() {
   const totalCartItems = cart.items.reduce((s, i) => s + (i.qty || 1), 0);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 pb-20">
+    <div className="w-full space-y-6 pb-20">
       {/* Group Ordering Strip */}
       <div className="flex flex-wrap items-center gap-2 rounded-md border border-border-warm bg-surface px-4 py-2.5 shadow-2xs">
         <span className="rounded-md bg-ink px-3 py-1 text-[10px] font-bold tracking-wider uppercase text-white">

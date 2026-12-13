@@ -68,7 +68,7 @@ export default function HomePage() {
   });
 
   return (
-    <div className="mx-auto max-w-6xl space-y-12 pb-6">
+    <div className="w-full space-y-12 pb-6">
       <section className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
         <div className="space-y-5 lg:col-span-7">
           <span className="inline-flex items-center gap-2 rounded-md border border-border-warm bg-surface px-3.5 py-1.5 text-caption font-bold tracking-wider uppercase text-ink-muted shadow-2xs">

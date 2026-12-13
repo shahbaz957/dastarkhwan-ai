@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCustomer } from "@/context/CustomerContext";
-import { Badge, Button } from "@/components/ui";
+import { BrandLogo } from "@/components/BrandLogo";
+import { Button } from "@/components/ui";
 import { cn } from "@/lib/cn";
+import { PAGE_SHELL_CLASS } from "@/lib/layout";
 
 const NAV_LINKS = [
   { href: "/", label: "Home", icon: "home" },
@@ -99,38 +101,21 @@ function NavLink({
 export function Navbar() {
   const pathname = usePathname();
   const { cart, trackedOrders, setCartOpen } = useCustomer();
-  const isMock = process.env.NEXT_PUBLIC_USE_MOCKS === "true";
 
   const itemCount = cart.items.reduce((sum, item) => sum + (item.qty || 1), 0);
 
   return (
     <header className="sticky top-0 z-30 border-b border-border-warm bg-surface/95 backdrop-blur-sm">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-        <div className="flex items-center gap-3">
-          <Link href="/" className="flex items-center gap-2.5">
-            <span className="flex h-10 w-10 items-center justify-center rounded-md bg-terracotta text-lg font-bold text-white shadow-xs">
-              د
-            </span>
-            <div>
-              <p className="text-base font-bold leading-tight text-ink">
-                Dastarkhwan
-              </p>
-              <p className="text-micro font-semibold tracking-widest uppercase text-ink-muted">
-                AI · Lahore
-              </p>
-            </div>
-          </Link>
+      <div className={cn(PAGE_SHELL_CLASS, "flex items-center justify-between gap-2 py-2.5 sm:gap-3 sm:py-3")}>
+        <Link
+          href="/"
+          className="flex min-w-0 flex-1 items-center pr-2 md:flex-initial md:max-w-none"
+        >
+          <BrandLogo variant="navbar" priority />
+          <span className="sr-only">Dastarkhwan AI · Lahore</span>
+        </Link>
 
-          <Badge
-            tone={isMock ? "mock" : "live"}
-            dot
-            className="hidden sm:inline-flex normal-case tracking-normal"
-          >
-            {isMock ? "Mock" : "Live"}
-          </Badge>
-        </div>
-
-        <nav className="hidden items-center gap-1 md:flex">
+        <nav className="hidden shrink-0 items-center gap-1 md:flex">
           {NAV_LINKS.map((link) => {
             const active =
               link.href === "/"
@@ -152,7 +137,7 @@ export function Navbar() {
           variant="secondary"
           size="sm"
           onClick={() => setCartOpen(true)}
-          className="font-bold"
+          className="shrink-0 font-bold"
         >
           <svg
             className="h-4 w-4 text-terracotta"
@@ -173,7 +158,7 @@ export function Navbar() {
         </Button>
       </div>
 
-      <nav className="flex items-center gap-1.5 overflow-x-auto border-t border-border-subtle px-4 py-2 md:hidden">
+      <nav className={cn(PAGE_SHELL_CLASS, "flex items-center gap-1.5 overflow-x-auto border-t border-border-subtle py-2 md:hidden")}>
         {NAV_LINKS.map((link) => {
           const active =
             link.href === "/"

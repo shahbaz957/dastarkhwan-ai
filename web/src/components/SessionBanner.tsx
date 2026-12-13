@@ -15,8 +15,8 @@ export function SessionBanner() {
   if (!recoveredSession) return null;
 
   return (
-    <div className="border-b border-warn-border bg-warn-soft px-4 py-3">
-      <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-2 sm:flex-row sm:items-center">
+    <div className="border-b border-warn-border bg-warn-soft py-3">
+      <div className="mx-auto flex w-full max-w-[min(100%,90rem)] flex-col items-start justify-between gap-2 px-2.5 sm:flex-row sm:items-center sm:px-3.5 lg:px-4">
         <div className="text-sm text-warn-text">
           <span className="font-semibold">
             Welcome back! Continue your previous order?

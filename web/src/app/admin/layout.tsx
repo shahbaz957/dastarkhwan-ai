@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { BrandLogo } from "@/components/BrandLogo";
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
 
@@ -56,12 +57,10 @@ export default function AdminLayout({
     <div className="admin-shell flex flex-col lg:flex-row">
       <aside className="w-full lg:w-64 shrink-0 border-b lg:border-b-0 lg:border-r border-admin-border bg-admin-surface flex flex-col justify-between">
         <div>
-          <div className="p-5 border-b border-admin-border flex items-center justify-between lg:block">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-admin-brand">
-                Dastarkhwan AI
-              </p>
-              <h1 className="text-xl font-bold text-admin-text mt-1">
+          <div className="p-5 border-b border-admin-border flex items-center justify-between gap-3 lg:block">
+            <div className="min-w-0">
+              <BrandLogo variant="logo" className="max-w-[280px]" />
+              <h1 className="text-lg font-bold text-admin-text mt-2">
                 Staff &amp; Kitchen
               </h1>
             </div>
@@ -92,7 +91,7 @@ export default function AdminLayout({
         </div>
       </aside>
 
-      <main className="flex-1 p-5 sm:p-8 max-w-7xl w-full mx-auto">
+      <main className="mx-auto w-full max-w-[min(100%,90rem)] flex-1 px-2.5 py-5 sm:px-3.5 sm:py-7 lg:px-4">
         {children}
       </main>
     </div>

@@ -83,7 +83,7 @@ function speakBrowser(text: string, lang: string): Promise<void> {
 export async function speakText(
   text: string,
   lang: string,
-  opts?: { apiBase?: string }
+  opts?: { apiBase?: string; onStartPlay?: () => void }
 ): Promise<void> {
   stopActiveAudio();
   if (typeof window !== "undefined" && "speechSynthesis" in window) {
@@ -117,6 +117,7 @@ export async function speakText(
             if (activeAudio === audio) stopActiveAudio();
             resolve();
           };
+          opts?.onStartPlay?.();
           audio.play().catch(() => {
             if (activeAudio === audio) stopActiveAudio();
             resolve();
@@ -134,6 +135,7 @@ export async function speakText(
     }
   }
 
+  opts?.onStartPlay?.();
   await speakBrowser(text, lang);
 }
 

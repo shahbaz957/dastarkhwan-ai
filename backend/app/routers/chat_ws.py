@@ -155,14 +155,6 @@ async def chat_websocket(websocket: WebSocket) -> None:
             reply_text = (response.get("reply_text") or "").strip()
             if payload.channel == "voice" and reply_text:
                 lang = _tts_lang_tag(payload.reply_language)
-                await websocket.send_json(
-                    {
-                        "type": "step",
-                        "id": "voice",
-                        "label": "Preparing voice reply",
-                        "status": "active",
-                    }
-                )
                 await websocket.send_json({"type": "tts_begin", "lang": lang})
                 try:
                     async for audio_chunk in iter_tts_audio(reply_text, lang):
@@ -172,14 +164,6 @@ async def chat_websocket(websocket: WebSocket) -> None:
                         {"type": "tts_error", "message": f"Voice synthesis failed: {exc}"}
                     )
                 await websocket.send_json({"type": "tts_end"})
-                await websocket.send_json(
-                    {
-                        "type": "step",
-                        "id": "voice",
-                        "label": "Voice ready",
-                        "status": "done",
-                    }
-                )
 
             await websocket.send_json({"type": "done"})
     except WebSocketDisconnect:
