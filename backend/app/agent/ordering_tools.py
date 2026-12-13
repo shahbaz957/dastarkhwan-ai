@@ -133,7 +133,8 @@ def _normalize(text: str) -> str:
 
 def resolve_menu_item(query: str, db: Session) -> dict[str, Any]:
     """Resolve a spoken/typed dish name to a menu id, or ask for clarification."""
-    q = _normalize(query)
+    from app.agent.order_node import normalize_menu_text
+    q = _normalize(normalize_menu_text(query))
     if not q:
         return {"ok": False, "error": "Empty item name", "clarify": None}
 
@@ -175,11 +176,11 @@ def resolve_menu_item(query: str, db: Session) -> dict[str, Any]:
         item = menu.get("beef_biryani")
         if item:
             return {"ok": True, "item": item}
-    if ("half" in q or "ہاف" in q or "آدھی" in q) and ("karahi" in q or "کڑاہی" in q):
+    if ("half" in q or "ہاف" in q or "آدھی" in q) and ("karahi" in q or "کڑاہی" in q) and "mutton" not in q and "مٹن" not in q:
         item = menu.get("chicken_karahi_half")
         if item:
             return {"ok": True, "item": item}
-    if ("full" in q or "فل" in q or "پوری" in q) and ("karahi" in q or "کڑاہی" in q):
+    if ("full" in q or "فل" in q or "پوری" in q) and ("karahi" in q or "کڑاہی" in q) and "mutton" not in q and "مٹن" not in q:
         item = menu.get("chicken_karahi_full")
         if item:
             return {"ok": True, "item": item}
@@ -480,8 +481,7 @@ def build_ordering_tools(ctx: OrderingContext) -> list[StructuredTool]:
         )
         evaluation = new_cart.get("evaluation") or {}
         if evaluation.get("passed") is False and (new_cart.get("items") or []):
-            # update_cart returns original on validation fail
-            pass
+            return _dump({"ok": False, "error": evaluation.get("errors") or evaluation.get("mismatches"), "cart": ctx.cart})
         ctx.cart = calculate_total(new_cart, ctx.db)
         ctx.state["needs_confirmation"] = bool(ctx.cart.get("items"))
         ctx.state["eta_minutes"] = (
@@ -587,6 +587,12 @@ def build_ordering_tools(ctx: OrderingContext) -> list[StructuredTool]:
             return _dump({"ok": False, **payload})
         if ctx.state.get("editing_order_id") == oid:
             ctx.state.pop("editing_order_id", None)
+        ctx.last_order_id = oid
+        ctx.last_order_status = "cancelled"
+        ctx.state["last_order_id"] = oid
+        ctx.state["order_id"] = oid
+        ctx.state["order_status"] = "cancelled"
+        ctx.state["eta_minutes"] = None
         ctx.cart = dict(EMPTY_CART)
         ctx.state["needs_confirmation"] = False
         return _dump({"ok": True, **payload})
