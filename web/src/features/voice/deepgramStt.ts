@@ -7,11 +7,16 @@ type Opts = {
   lang: string;
   onResult: (finalText: string, interimText: string) => void;
   onError: (code: string, message: string) => void;
+  onReady?: () => void;
 };
 
-const dgLang = (l: string) => (/^(ur|hi)/i.test(l) ? l.slice(0, 2).toLowerCase() : l);
+// Deepgram multilingual mode uses "multi"; manual Urdu uses "ur".
+const dgLang = (l: string) => {
+  if (l === "multi") return "multi";
+  return /^(ur|hi)/i.test(l) ? l.slice(0, 2).toLowerCase() : l;
+};
 
-export async function startDeepgram({ apiKey, lang, onResult, onError }: Opts): Promise<DgSession | null> {
+export async function startDeepgram({ apiKey, lang, onResult, onError, onReady }: Opts): Promise<DgSession | null> {
   let stream: MediaStream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
@@ -27,9 +32,30 @@ export async function startDeepgram({ apiKey, lang, onResult, onError }: Opts): 
     language: dgLang(lang),
     interim_results: "true",
     smart_format: "true",
-    endpointing: "500",
-    utterance_end_ms: "1000",
+    endpointing: "900",
+    utterance_end_ms: "1500",
   });
+  // Bias recognition toward the actual restaurant vocabulary, not arbitrary
+  // substitutions after transcription. Nova-3 accepts repeatable keyterm values.
+  const englishTerms = [
+    "Pepsi", "Coke", "7UP", "naan", "tandoori roti", "chicken karahi",
+    "mutton karahi", "half karahi", "full karahi", "chicken biryani",
+    "beef biryani", "chicken pulao", "beef pulao", "daal chawal",
+    "daal fry", "raita", "kheer", "seekh kebab", "chicken tikka",
+    "chicken malai boti", "chicken pakora", "mineral water", "fresh salad",
+    "steamed rice", "confirm order", "cancel order",
+  ];
+  const urduTerms = [
+    "پیپسی", "کوک", "سیون اپ", "نان", "تندوری روٹی", "چکن کڑاہی",
+    "مٹن کڑاہی", "ہاف", "فل", "چکن بریانی", "بیف بریانی", "چکن پلاؤ",
+    "بیف پلاؤ", "دال چاول", "دال فرائی", "رائتہ", "کھیر", "سیخ کباب",
+    "چکن تکہ", "ملائی بوٹی", "پکوڑا", "پانی", "آرڈر کنفرم", "آرڈر کینسل",
+  ];
+  const terms = dgLang(lang) === "ur"
+    ? [...urduTerms, "Pepsi", "7UP", "Coke", "naan", "karahi"]
+    : englishTerms;
+  for (const term of terms) params.append("keyterm", term);
+
   const ws = new WebSocket(`wss://api.deepgram.com/v1/listen?${params}`, ["token", apiKey]);
   let recorder: MediaRecorder | null = null;
   let opened = false;
@@ -53,6 +79,7 @@ export async function startDeepgram({ apiKey, lang, onResult, onError }: Opts): 
       if (ev.data.size > 0 && ws.readyState === WebSocket.OPEN) ws.send(ev.data);
     };
     recorder.start(250);
+    onReady?.();
   };
 
   ws.onmessage = (ev) => {
