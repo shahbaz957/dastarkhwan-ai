@@ -228,6 +228,87 @@ def refresh_expiry_alerts(db: Session, *, today: date | None = None) -> None:
     db.flush()
 
 
+def _requirements_for_lines(db: Session, lines: list) -> dict[str, float]:
+    requirements: dict[str, float] = {}
+    for line in lines:
+        item_id = getattr(line, "item_id", None) or line.get("item_id")  # type: ignore[union-attr]
+        qty = int(getattr(line, "qty", None) or line.get("qty", 1) or 1)  # type: ignore[union-attr]
+        for ingredient_id, recipe_qty in _recipe_rows(db, item_id):
+            requirements[ingredient_id] = requirements.get(ingredient_id, 0.0) + recipe_qty * qty
+    return requirements
+
+
+def reconcile_order_inventory(
+    order: OrderModel,
+    db: Session,
+    *,
+    previous_lines: list[OrderItemModel],
+) -> None:
+    """
+    After order line items were swapped in place: restore stock for removed lines
+    (when this order had already deducted inventory), then deduct for the new lines.
+    """
+    was_deducted = _event_recorded(order, "inventory_deducted") and not _event_recorded(
+        order, "inventory_restored"
+    )
+    before = _requirements_for_lines(db, previous_lines)
+    after = _requirements_for_lines(db, list(order.items))
+    timestamp = datetime.now(ZoneInfo("Asia/Karachi")).isoformat()
+
+    if was_deducted and before:
+        for ingredient_id, qty in before.items():
+            ingredient = (
+                db.query(IngredientModel).filter(IngredientModel.ingredient_id == ingredient_id).first()
+            )
+            if ingredient is None:
+                continue
+            ingredient.stock += qty
+            db.add(
+                InventoryTransactionModel(
+                    ingredient_id=ingredient_id,
+                    order_id=order.order_id,
+                    action="order_edit_restore",
+                    qty=qty,
+                    created_at=timestamp,
+                )
+            )
+            _refresh_ingredient_state(db, ingredient)
+
+    if after:
+        ingredients: dict[str, IngredientModel] = {}
+        for ingredient_id, needed in after.items():
+            ingredient = (
+                db.query(IngredientModel).filter(IngredientModel.ingredient_id == ingredient_id).first()
+            )
+            if ingredient is None:
+                raise ValueError(f"Recipe ingredient is missing from inventory: {ingredient_id}")
+            if ingredient.stock < needed:
+                raise InsufficientStockError(
+                    f"Insufficient {ingredient.name}: need {needed:g} {ingredient.unit}, "
+                    f"have {ingredient.stock:g} {ingredient.unit}"
+                )
+            ingredients[ingredient_id] = ingredient
+
+        for ingredient_id, needed in after.items():
+            ingredient = ingredients[ingredient_id]
+            ingredient.stock -= needed
+            db.add(
+                InventoryTransactionModel(
+                    ingredient_id=ingredient_id,
+                    order_id=order.order_id,
+                    action="order_edit_deduct",
+                    qty=needed,
+                    created_at=timestamp,
+                )
+            )
+            _refresh_ingredient_state(db, ingredient)
+        if not was_deducted:
+            _record_order_event(order, "inventory_deducted")
+
+    refresh_expiry_alerts(db)
+    db.flush()
+
+
 def deduct_order_inventory(order: OrderModel, db: Session) -> None:
     """Deduct recipe quantities once for a newly confirmed order."""
     if _event_recorded(order, "inventory_deducted"):

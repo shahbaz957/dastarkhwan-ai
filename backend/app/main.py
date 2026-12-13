@@ -56,11 +56,14 @@ app.include_router(voice_router)
 
 @app.get("/health")
 def health_check():
+    from app.agent.ordering_agent import ordering_agent_enabled
+
     tracing = os.getenv("LANGSMITH_TRACING", "").lower() in ("true", "1", "yes")
     has_key = bool(os.getenv("LANGSMITH_API_KEY") or os.getenv("LANGCHAIN_API_KEY"))
     return {
         "ok": True,
         "mock": False,
+        "ordering_agent": "toolcalling" if ordering_agent_enabled() else "langgraph",
         "langsmith_tracing_enabled": tracing and has_key,
         "langsmith_agent_id": os.getenv("LANGSMITH_AGENT_ID") or None,
     }

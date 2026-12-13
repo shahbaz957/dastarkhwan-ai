@@ -108,6 +108,7 @@ interface CustomerContextValue {
     opts?: { interrupted?: boolean }
   ) => Promise<void>;
   confirmCurrentOrder: () => Promise<OrderConfirmResponse | null>;
+  startOrderEdit: (orderId: string) => Promise<void>;
   confirmLoading: boolean;
   confirmError: string | null;
 
@@ -416,7 +417,20 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
         if (api.isTrackableOrderId(res.order_id)) {
           const orderId = res.order_id;
           setTrackedOrders((prev) => {
-            if (prev.some((o) => o.order_id === orderId)) return prev;
+            const existing = prev.find((o) => o.order_id === orderId);
+            if (existing) {
+              return prev.map((o) =>
+                o.order_id === orderId
+                  ? {
+                      ...o,
+                      status: res.order_status || o.status,
+                      eta_minutes: res.eta_minutes ?? o.eta_minutes,
+                      scheduled_for: res.scheduled_for ?? o.scheduled_for,
+                      pickup_code: res.pickup_code ?? o.pickup_code,
+                    }
+                  : o
+              );
+            }
             return [
               {
                 order_id: orderId,
@@ -430,6 +444,15 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
               ...prev,
             ];
           });
+          if (!res.needs_confirmation) {
+            setNeedsConfirmation(false);
+            setCart(EMPTY_CART);
+            setScheduledFor(null);
+            setScheduledPickerValue("");
+            setPickupCode(null);
+            setHandoffActive(false);
+            setHandoffReason(null);
+          }
         }
       };
 
@@ -760,6 +783,27 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
     [updateTrackedOrder]
   );
 
+  const startOrderEdit = useCallback(
+    async (orderId: string) => {
+      const sid = sessionId || localStorage.getItem(STORAGE_KEYS.sessionId);
+      if (!sid) return;
+      const res = await api.beginOrderEdit(sid, orderId);
+      setCart(res.cart);
+      setNeedsConfirmation(Boolean(res.needs_confirmation));
+      setEtaMinutes(res.eta_minutes ?? null);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `sys_edit_${Date.now()}`,
+          role: "system",
+          text: `Editing order ${orderId}. Your cart has your current items — tell me what to change, then confirm.`,
+          timestamp: new Date().toISOString(),
+        },
+      ]);
+    },
+    [sessionId]
+  );
+
   const value = useMemo<CustomerContextValue>(
     () => ({
       sessionId,
@@ -796,6 +840,7 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
       setCartOpen,
       sendChatMessage,
       confirmCurrentOrder,
+      startOrderEdit,
       confirmLoading,
       confirmError,
       trackedOrders,
@@ -834,6 +879,7 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
       cartOpen,
       sendChatMessage,
       confirmCurrentOrder,
+      startOrderEdit,
       confirmLoading,
       confirmError,
       trackedOrders,

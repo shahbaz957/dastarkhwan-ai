@@ -367,7 +367,11 @@ export function OrderStatusCard({ tracked }: { tracked: TrackedOrder }) {
               {order.can_change && (
                 <button
                   type="button"
-                  onClick={() => router.push("/chat")}
+                  onClick={() =>
+                    router.push(
+                      `/chat?edit_order=${encodeURIComponent(order.order_id)}`
+                    )
+                  }
                   className="rounded-md border border-border-warm bg-white px-4 py-2 text-xs font-semibold text-ink hover:bg-canvas"
                 >
                   Change via Chat

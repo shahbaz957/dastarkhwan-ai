@@ -121,8 +121,10 @@ def evaluate_order(state: DastarkhwanAgentState, db: Session) -> dict:
                 requested[item.id] = max(0, requested.get(item.id, 0) - qty)
             else:
                 requested[item.id] = requested.get(item.id, 0) + qty
+    from app.agent.state import cart_as_payload
+
     actual: dict[str, int] = {}
-    cart_items = (state.get("cart") or {}).get("items", [])
+    cart_items = cart_as_payload(state).get("items", [])
     for line in cart_items:
         actual[line["item_id"]] = actual.get(line["item_id"], 0) + int(line.get("qty", 1))
     mismatches = []
@@ -143,4 +145,10 @@ def evaluate_order(state: DastarkhwanAgentState, db: Session) -> dict:
         if not any((line.get("selections") or {}).get("drink") == drink for line in matching):
             mismatches.append(f"wrong_selection:{item_id}:drink={drink}")
     evaluation = {"passed": not mismatches, "mismatches": mismatches}
-    return {"evaluation": evaluation, "handoff": bool(mismatches), "handoff_reason": "evaluation_mismatch" if mismatches else None}
+    # Keep verification in sync — routing/save previously read the wrong field.
+    return {
+        "evaluation": evaluation,
+        "verification": evaluation,
+        "handoff": bool(mismatches),
+        "handoff_reason": "evaluation_mismatch" if mismatches else None,
+    }

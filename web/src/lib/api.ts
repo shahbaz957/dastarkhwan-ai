@@ -421,6 +421,41 @@ export async function confirmOrder(
   return res;
 }
 
+export interface BeginOrderEditResponse {
+  ok: boolean;
+  editing_order_id: string;
+  order_id: string;
+  order_status?: string;
+  cart: Cart;
+  needs_confirmation: boolean;
+  eta_minutes?: number | null;
+}
+
+export async function beginOrderEdit(
+  sessionId: string,
+  orderId: string
+): Promise<BeginOrderEditResponse> {
+  if (USE_MOCKS) {
+    await delay(150);
+    return {
+      ok: true,
+      editing_order_id: orderId,
+      order_id: orderId,
+      order_status: "placed",
+      cart: lastMockCart ?? { items: [], subtotal: 0, tax: 0, total: 0 },
+      needs_confirmation: true,
+      eta_minutes: 25,
+    };
+  }
+  return apiFetch<BeginOrderEditResponse>(
+    `/orders/${encodeURIComponent(orderId)}/begin-edit`,
+    {
+      method: "POST",
+      body: JSON.stringify({ session_id: sessionId }),
+    }
+  );
+}
+
 export async function getOrderStatus(
   orderId: string
 ): Promise<OrderStatusResponse> {

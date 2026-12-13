@@ -251,9 +251,12 @@ export function useVoice({ onTranscript, sttLang = "ur-PK", ttsLang = "ur-PK", e
     setError(null);
     micOn.current = true;
     const { engine: eng, sttLang: lang } = langRef.current;
+    const dgAvailable = DEEPGRAM_KEY !== "";
+    const useDg = eng === "deepgram" || (eng === "auto" && dgAvailable);
     const useBackend =
-      eng === "backend" || (eng === "auto" && !USE_MOCKS);
-    if (useBackend) {
+      eng === "backend" || (eng === "auto" && !dgAvailable && !USE_MOCKS);
+
+    const startBackend = () => {
       refresh();
       void startBackendStt({
         apiBase: API_BASE_URL,
@@ -285,39 +288,47 @@ export function useVoice({ onTranscript, sttLang = "ur-PK", ttsLang = "ur-PK", e
         if (!micOn.current) session.stop();
         else backendRef.current = session;
       });
-      return;
-    }
+    };
 
-    const useDg = eng === "deepgram" || (eng === "auto" && DEEPGRAM_KEY !== "");
-    if (!useDg) {
-      startBrowser();
-      return;
-    }
-    refresh();
-    void startDeepgram({
-      apiKey: DEEPGRAM_KEY,
-      lang,
-      onResult: (f, i) => handleResultRef.current(f, i),
-      onError: (code, message) => {
-        dgRef.current = null;
-        logFailure("error", `deepgram:${code}`);
-        if (code === "not-allowed" || code === "audio-capture") {
-          micOn.current = false;
-          setError(`${message} You can still type your order.`);
-          refresh();
-          return;
-        }
+    if (useDg) {
+      refresh();
+      void startDeepgram({
+        apiKey: DEEPGRAM_KEY,
+        lang,
+        onResult: (f, i) => handleResultRef.current(f, i),
+        onError: (code, message) => {
+          dgRef.current = null;
+          logFailure("error", `deepgram:${code}`);
+          if (code === "not-allowed" || code === "audio-capture") {
+            micOn.current = false;
+            setError(`${message} You can still type your order.`);
+            refresh();
+            return;
+          }
 
-        if (micOn.current) {
+          if (!micOn.current) return;
+          if (!USE_MOCKS && eng !== "deepgram") {
+            setError(`${message} Using server transcription instead.`);
+            startBackend();
+            return;
+          }
           setError(`${message} Using browser voice instead.`);
           startBrowserRef.current();
-        }
-      },
-    }).then((session) => {
-      if (!session) return;
-      if (!micOn.current) session.stop();
-      else dgRef.current = session;
-    });
+        },
+      }).then((session) => {
+        if (!session) return;
+        if (!micOn.current) session.stop();
+        else dgRef.current = session;
+      });
+      return;
+    }
+
+    if (useBackend) {
+      startBackend();
+      return;
+    }
+
+    startBrowser();
   }, [startBrowser, refresh, logFailure, bargeIn]);
 
   const stop = useCallback(() => {

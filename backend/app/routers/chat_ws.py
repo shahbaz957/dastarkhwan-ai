@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.agent.agent_steps import label_for_node
 from app.agent.graph import stream_graph_nodes
+from app.agent.ordering_agent import ordering_agent_enabled, run_ordering_turn
 from app.db import SessionLocal
 from app.models import AgentTraceModel
 from app.routers.chat import ChatRequest, _failure_category, _response_from_graph
@@ -94,7 +95,8 @@ async def chat_websocket(websocket: WebSocket) -> None:
                 await websocket.send_json({"type": "error", "message": str(exc)})
                 continue
 
-            if graph is None:
+            use_tool_agent = ordering_agent_enabled()
+            if not use_tool_agent and graph is None:
                 await websocket.send_json({"type": "error", "message": "Agent graph is not initialized"})
                 continue
 
@@ -107,30 +109,94 @@ async def chat_websocket(websocket: WebSocket) -> None:
                 }
             )
 
-            state_input = {
-                "session_id": payload.session_id,
-                "reply_text": payload.message,
-                "channel": payload.channel,
-                "interrupted": payload.interrupted,
-                "reply_language": payload.reply_language,
-                "input_language": payload.input_language,
-            }
-
-            runner = _GraphStreamRunner(graph, state_input)
-            seen_nodes: list[str] = []
-            final_values: dict[str, Any] | None = None
-
+            response: dict[str, Any] | None = None
             try:
-                while True:
-                    item = await asyncio.to_thread(runner.next_item)
-                    if item is None:
-                        break
-                    kind, data = item
-                    if kind != "node":
-                        if kind == "final":
-                            final_values = data if isinstance(data, dict) else {}
-                        continue
-                    node = str(data)
+                if use_tool_agent:
+                    recorded_steps: list[tuple[str, str]] = []
+
+                    def _on_step(step_id: str, label: str) -> None:
+                        recorded_steps.append((step_id, label))
+
+                    def _run_turn() -> dict[str, Any]:
+                        db_turn = SessionLocal()
+                        try:
+                            return run_ordering_turn(
+                                db_turn,
+                                session_id=payload.session_id,
+                                message=payload.message,
+                                channel=payload.channel,
+                                reply_language=payload.reply_language,
+                                on_step=_on_step,
+                            )
+                        finally:
+                            db_turn.close()
+
+                    await websocket.send_json(
+                        {
+                            "type": "step",
+                            "id": "thinking",
+                            "label": "Understanding what you need",
+                            "status": "active",
+                        }
+                    )
+                    response = await asyncio.to_thread(_run_turn)
+                    await websocket.send_json(
+                        {
+                            "type": "step",
+                            "id": "thinking",
+                            "label": "Understanding what you need",
+                            "status": "done",
+                        }
+                    )
+                    for step_id, label in recorded_steps:
+                        if step_id == "thinking":
+                            continue
+                        await websocket.send_json(
+                            {"type": "step", "id": step_id, "label": label, "status": "active"}
+                        )
+                        await websocket.send_json(
+                            {"type": "step", "id": step_id, "label": label, "status": "done"}
+                        )
+                else:
+                    state_input = {
+                        "session_id": payload.session_id,
+                        "reply_text": payload.message,
+                        "channel": payload.channel,
+                        "interrupted": payload.interrupted,
+                        "reply_language": payload.reply_language,
+                        "input_language": payload.input_language,
+                    }
+                    runner = _GraphStreamRunner(graph, state_input)
+                    seen_nodes: list[str] = []
+                    final_values: dict[str, Any] | None = None
+                    while True:
+                        item = await asyncio.to_thread(runner.next_item)
+                        if item is None:
+                            break
+                        kind, data = item
+                        if kind != "node":
+                            if kind == "final":
+                                final_values = data if isinstance(data, dict) else {}
+                            continue
+                        node = str(data)
+                        if seen_nodes:
+                            await websocket.send_json(
+                                {
+                                    "type": "step",
+                                    "id": seen_nodes[-1],
+                                    "label": label_for_node(seen_nodes[-1]),
+                                    "status": "done",
+                                }
+                            )
+                        seen_nodes.append(node)
+                        await websocket.send_json(
+                            {
+                                "type": "step",
+                                "id": node,
+                                "label": label_for_node(node),
+                                "status": "active",
+                            }
+                        )
                     if seen_nodes:
                         await websocket.send_json(
                             {
@@ -140,15 +206,12 @@ async def chat_websocket(websocket: WebSocket) -> None:
                                 "status": "done",
                             }
                         )
-                    seen_nodes.append(node)
-                    await websocket.send_json(
-                        {
-                            "type": "step",
-                            "id": node,
-                            "label": label_for_node(node),
-                            "status": "active",
-                        }
-                    )
+                    if not final_values:
+                        await websocket.send_json(
+                            {"type": "error", "message": "Agent produced no result"}
+                        )
+                        continue
+                    response = _response_from_graph(final_values, payload.session_id)
             except Exception as exc:
                 await websocket.send_json(
                     {
@@ -159,21 +222,10 @@ async def chat_websocket(websocket: WebSocket) -> None:
                 )
                 continue
 
-            if seen_nodes:
-                await websocket.send_json(
-                    {
-                        "type": "step",
-                        "id": seen_nodes[-1],
-                        "label": label_for_node(seen_nodes[-1]),
-                        "status": "done",
-                    }
-                )
-
-            if not final_values:
+            if not response:
                 await websocket.send_json({"type": "error", "message": "Agent produced no result"})
                 continue
 
-            response = _response_from_graph(final_values, payload.session_id)
             reply_text = (response.get("reply_text") or "").strip()
             lang = _tts_lang_tag(payload.reply_language)
 

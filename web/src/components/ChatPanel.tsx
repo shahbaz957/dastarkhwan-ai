@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useCustomer } from "@/context/CustomerContext";
+import { ChatMessageBody } from "@/components/ChatMessageBody";
 import { VoiceButtonSlot } from "./VoiceButtonSlot";
 
 const QUICK_PROMPTS = [
@@ -38,6 +39,12 @@ export function ChatPanel() {
 
   const [input, setInput] = useState("");
   const endRef = useRef<HTMLDivElement | null>(null);
+
+  const streamingAssistantId = useMemo(() => {
+    if (!chatLoading || messages.length === 0) return null;
+    const last = messages[messages.length - 1];
+    return last?.role === "assistant" ? last.id : null;
+  }, [chatLoading, messages]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -155,7 +162,16 @@ export function ChatPanel() {
                     )}
                   </div>
                 )}
-                <p className="whitespace-pre-wrap">{msg.text}</p>
+                <ChatMessageBody
+                  text={msg.text}
+                  role={isUser ? "user" : "assistant"}
+                  tone={isUser ? "inverse" : "default"}
+                  streaming={
+                    !isUser &&
+                    msg.id === streamingAssistantId &&
+                    chatLoading
+                  }
+                />
                 {!isUser && msg.scheduled_for && (
                   <p className="mt-1.5 rounded-md bg-warn-soft/80 px-2 py-1 text-xs font-medium text-warn-text">
                     Scheduled Pickup:{" "}
@@ -247,7 +263,9 @@ export function ChatPanel() {
           onChange={(e) => setInput(e.target.value)}
           disabled={chatLoading}
           placeholder="Type your order in Urdu or English..."
-          className="h-10 flex-1 rounded-md border border-border-warm px-3.5 text-sm text-ink focus:border-terracotta focus:outline-none disabled:bg-canvas"
+          dir="auto"
+          style={{ unicodeBidi: "plaintext" }}
+          className="h-10 flex-1 rounded-md border border-border-warm px-3.5 text-sm text-ink [text-align:start] focus:border-terracotta focus:outline-none disabled:bg-canvas"
         />
 
         <button

@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.agent.graph import invoke_graph
+from app.agent.ordering_agent import ordering_agent_enabled, run_ordering_turn
 from app.db import get_db
 from app.models import AgentTraceModel
 
@@ -40,7 +41,8 @@ def _response_from_graph(result: dict[str, Any], session_id: str) -> dict[str, A
     else:
         cart_response = cart_state or {"items": [], "subtotal": 0, "tax": 0, "total": 0}
     verification = result.get("verification", result.get("evaluation")) or {
-        "passed": not cart_response["items"], "mismatches": []
+        "passed": not cart_response["items"],
+        "mismatches": [],
     }
     if not cart_response["items"] and not verification.get("mismatches"):
         verification = {**verification, "passed": True}
@@ -90,22 +92,33 @@ def chat(
     request: Request,
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    graph = getattr(request.app.state, "agent_graph", None)
-    if graph is None:
-        raise HTTPException(status_code=503, detail="Agent graph is not initialized")
-
     try:
-        result = invoke_graph(
-            graph,
-            {
-                "session_id": payload.session_id,
-                "reply_text": payload.message,
-                "channel": payload.channel,
-                "interrupted": payload.interrupted,
-                "reply_language": payload.reply_language,
-                "input_language": payload.input_language,
-            },
-        )
+        if ordering_agent_enabled():
+            response = run_ordering_turn(
+                db,
+                session_id=payload.session_id,
+                message=payload.message,
+                channel=payload.channel,
+                reply_language=payload.reply_language,
+            )
+        else:
+            graph = getattr(request.app.state, "agent_graph", None)
+            if graph is None:
+                raise HTTPException(status_code=503, detail="Agent graph is not initialized")
+            result = invoke_graph(
+                graph,
+                {
+                    "session_id": payload.session_id,
+                    "reply_text": payload.message,
+                    "channel": payload.channel,
+                    "interrupted": payload.interrupted,
+                    "reply_language": payload.reply_language,
+                    "input_language": payload.input_language,
+                },
+            )
+            response = _response_from_graph(result, payload.session_id)
+    except HTTPException:
+        raise
     except Exception as exc:
         db.add(
             AgentTraceModel(
@@ -113,14 +126,17 @@ def chat(
                 timestamp=datetime.now(timezone.utc).isoformat(),
                 user_message=payload.message,
                 agent_reply="Unable to process chat turn",
-                evaluation={"passed": False, "mismatches": ["chat_processing_error"], "failure_category": "api_failure"},
+                evaluation={
+                    "passed": False,
+                    "mismatches": ["chat_processing_error"],
+                    "failure_category": "api_failure",
+                },
                 passed=False,
             )
         )
         db.commit()
         raise HTTPException(status_code=500, detail="Unable to process chat turn") from exc
 
-    response = _response_from_graph(result, payload.session_id)
     failure_category = _failure_category(response, payload.message)
     db.add(
         AgentTraceModel(
@@ -128,8 +144,11 @@ def chat(
             timestamp=datetime.now(timezone.utc).isoformat(),
             user_message=payload.message,
             agent_reply=response["reply_text"],
-            evaluation={**response["evaluation"], **({"failure_category": failure_category} if failure_category else {})},
-            passed=response["evaluation"].get("passed", True) and failure_category is None,
+            evaluation={
+                **(response.get("evaluation") or {}),
+                **({"failure_category": failure_category} if failure_category else {}),
+            },
+            passed=(response.get("evaluation") or {}).get("passed", True) and failure_category is None,
         )
     )
     db.commit()

@@ -2,10 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import * as api from "@/lib/api";
 import { useCustomer } from "@/context/CustomerContext";
 import { AgentThinkingBubble } from "@/components/AgentThinkingBubble";
 import { BrandLogo } from "@/components/BrandLogo";
+import { ChatMessageBody } from "@/components/ChatMessageBody";
 import { VoiceButtonSlot } from "@/components/VoiceButtonSlot";
 import {
   readVoiceInputLang,
@@ -31,6 +33,7 @@ export default function ChatPage() {
     lastReplyText,
     lastReplySeq,
     sendChatMessage,
+    startOrderEdit,
     handoffActive,
     handoffReason,
     needsConfirmation,
@@ -41,6 +44,12 @@ export default function ChatPage() {
   } = useCustomer();
 
   const [input, setInput] = useState("");
+
+  const streamingAssistantId = useMemo(() => {
+    if (!chatLoading || messages.length === 0) return null;
+    const last = messages[messages.length - 1];
+    return last?.role === "assistant" ? last.id : null;
+  }, [chatLoading, messages]);
   const [speaking, setSpeaking] = useState(false);
   const [voiceInputLang, setVoiceInputLang] = useState<VoiceInputLang>("ur-PK");
   const [voiceOutputLang, setVoiceOutputLang] = useState<VoiceOutputLang>("ur-PK");
@@ -54,6 +63,18 @@ export default function ChatPage() {
   );
   const [previewFailed, setPreviewFailed] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const searchParams = useSearchParams();
+  const editOrderId = searchParams.get("edit_order");
+  const editStartedRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!editOrderId || !sessionId) return;
+    if (editStartedRef.current === editOrderId) return;
+    editStartedRef.current = editOrderId;
+    void startOrderEdit(editOrderId).catch(() => {
+      editStartedRef.current = null;
+    });
+  }, [editOrderId, sessionId, startOrderEdit]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -286,7 +307,16 @@ export default function ChatPage() {
                       : "bg-surface-soft text-ink"
                   }`}
                 >
-                  <p>{msg.text}</p>
+                  <ChatMessageBody
+                    text={msg.text}
+                    role={isUser ? "user" : "assistant"}
+                    tone={isUser ? "inverse" : "default"}
+                    streaming={
+                      !isUser &&
+                      msg.id === streamingAssistantId &&
+                      chatLoading
+                    }
+                  />
 
                   {isUser && (msg.channel === "voice" || msg.interrupted) && (
                     <span className="mt-2 inline-flex items-center gap-1 rounded-md bg-black/20 px-2.5 py-0.5 text-[10px] font-semibold tracking-wide uppercase text-white/95">
@@ -364,7 +394,9 @@ export default function ChatPage() {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Type in English, Roman Urdu or اردو..."
-            className="h-10 min-w-0 flex-1 rounded-md border border-border-warm bg-canvas px-4 text-sm text-ink placeholder:text-ink-faint focus:border-terracotta focus:bg-surface focus:outline-none"
+            dir="auto"
+            style={{ unicodeBidi: "plaintext" }}
+            className="h-10 min-w-0 flex-1 rounded-md border border-border-warm bg-canvas px-4 text-sm text-ink placeholder:text-ink-faint focus:border-terracotta focus:bg-surface focus:outline-none [text-align:start]"
           />
 
           <button
