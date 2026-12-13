@@ -1,6 +1,51 @@
 from app.agent.lang_prefs import wants_urdu_reply
-from app.agent.nlu import is_vague_confirmation
+import re
+import unicodedata
 from app.agent.state import DastarkhwanAgentState
+
+def confirmation_text(message: str) -> str:
+    # Normalize Urdu diacritics and punctuation without removing negation.
+    text = unicodedata.normalize("NFKC", message).lower()
+    text = "".join(ch for ch in text if not unicodedata.category(ch).startswith("M"))
+    return " ".join(re.sub(r"[^\w\s]", " ", text).split())
+
+
+# Canonicalize only known confirmation vocabulary. Unknown words (including
+# negation, reservation terms and menu items) remain in the phrase.
+_CONFIRM_WORDS = {
+    "ہاں": "haan", "جی": "ji", "یس": "yes", "کنفرم": "confirm",
+    "آرڈر": "order", "ارڈر": "order", "کر": "kar", "دو": "do",
+    "دیں": "dein", "دے": "de", "کرو": "karo", "کریں": "karein",
+    "ٹھیک": "theek", "ہے": "hai", "پلیز": "please",
+    "بالکل": "bilkul", "صحیح": "sahi", "اوکے": "okay", "پکا": "confirm",
+}
+
+_CONFIRM_PHRASES = {
+    "yes please confirm", "yes please confirm the order", "yes please", "place my order",
+    "yes", "yes confirm", "yes confirm order", "yes confirm the order",
+    "confirm", "confirm order", "confirm my order", "confirm the order",
+    "please confirm", "please confirm my order", "okay", "ok", "haan",
+    "haan confirm", "haan confirm kar do", "haan kar dein", "confirm kar do",
+    "order confirm kar do", "order confirm kar dein", "theek hai", "sahi hai",
+    "bilkul", "kar dein", "order confirm karo", "yes confirm kar do",
+    "yes confirm kar dein", "haan confirm kar dein", "confirm kar dein",
+    "ji confirm kar dein", "ji haan", "ji confirm kar do", "ji confirm",
+    "haan order confirm kar do", "haan order confirm kar dein",
+    "yes order confirm kar do", "yes order confirm kar dein",
+    "confirm karo", "confirm karein", "order confirm karein",
+    "haan confirm karo", "ji order confirm kar do", "ji order confirm kar dein",
+    "yes confirm karo", "please order confirm kar do", "please confirm kar do",
+}
+
+
+def is_explicit_confirmation(message: str) -> bool:
+    if "?" in message or "؟" in message:
+        return False
+    text = confirmation_text(message)
+    canonical = " ".join(_CONFIRM_WORDS.get(word, word) for word in text.split())
+    # Exact phrase matching prevents 'do not confirm' and other mixed requests
+    # from accidentally placing an order.
+    return canonical in _CONFIRM_PHRASES
 
 
 def confirm_node(state: DastarkhwanAgentState) -> dict:
@@ -20,33 +65,21 @@ def confirm_node(state: DastarkhwanAgentState) -> dict:
         readback_notes.append(f"I have your phone as {customer['phone']}.")
     notes = (" " + " ".join(readback_notes)) if readback_notes else ""
 
-    positive_keywords = [
-        "haan", "yes", "confirm", "theek hai", "sahi hai", "kar dein", "okay", "ok", "bilkul",
-        "ہاں", "جی ہاں", "ٹھیک ہے", "صحیح ہے", "بالکل", "کنفرم", "کر دیں", "کر دو", "اوکے",
-    ]
-
-    llm_intent = (state.get("llm_plan") or {}).get("intent")
-    is_clear_yes = llm_intent == "confirm_order" or any(kw in user_message for kw in positive_keywords)
-
-    # Hard guardrail: vague responses never place an order
-    if is_vague_confirmation(user_message) or llm_intent == "reject_confirm":
-        is_clear_yes = False
+    is_clear_yes = bool(cart.get("items")) and is_explicit_confirmation(user_message)
+    if not cart.get("items"):
+        return {"needs_confirmation": False, "order_status": None,
+                "reply_text": "Your cart is empty. What would you like to order?"}
 
     if is_clear_yes:
         # Do NOT claim success here — save_order sets the real confirmation after DB write.
-        # Mark verification passed: transcript re-evaluate falsely fails recovered carts
-        # (items were not ordered in this session's messages → evaluation_mismatch forever).
         reply = (
             "آرڈر محفوظ کیا جا رہا ہے…"
             if urdu_mode
             else "Placing your order now…"
         )
-        passed = {"passed": True, "mismatches": []}
         return {
             "needs_confirmation": False,
             "order_status": "placed",
-            "verification": passed,
-            "evaluation": passed,
             "handoff": False,
             "handoff_reason": None,
             "reply_text": reply,
