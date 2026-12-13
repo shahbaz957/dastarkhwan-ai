@@ -120,6 +120,8 @@ export function useVoice({ onTranscript, sttLang = "ur-PK", ttsLang = "ur-PK", e
     };
     handleResultRef.current = (finalText, interimText) => {
       const heard = (finalText || interimText).trim();
+      if (!micOn.current) return;
+      if (!heard) { setInterim(""); return; }
       if (
         !backendRef.current &&
         speaking.current &&
@@ -138,6 +140,7 @@ export function useVoice({ onTranscript, sttLang = "ur-PK", ttsLang = "ur-PK", e
         return;
       }
       if (speaking.current && isEcho(text)) return;
+      if (/[\u0900-\u097F]/.test(text)) { setError("Please select Urdu or English and repeat, or type your order."); micOn.current = false; backendRef.current?.stop(); backendRef.current = null; dgRef.current?.stop(); dgRef.current = null; rec.current?.abort(); setInterim(""); refresh(); return; }
       const meta = { interrupted: interrupted.current };
       interrupted.current = false;
       setInterim("");
@@ -147,7 +150,7 @@ export function useVoice({ onTranscript, sttLang = "ur-PK", ttsLang = "ur-PK", e
       refresh();
       cbTranscript.current(text, meta);
     };
-  }, [bargeIn]);
+  }, [bargeIn, refresh]);
 
   const createRecognition = useCallback(() => {
     const Ctor = getRecognitionCtor();
@@ -270,8 +273,8 @@ export function useVoice({ onTranscript, sttLang = "ur-PK", ttsLang = "ur-PK", e
           }
         },
         onUtteranceEnd: () => {
-          micOn.current = false;
-          refresh();
+          // Keep this session active until the asynchronous transcript arrives.
+          setInterim("Transcribing...");
         },
         onResult: (f, i) => handleResultRef.current(f, i),
         onError: (code, message) => {
