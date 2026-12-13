@@ -1,7 +1,9 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { VoiceInputLang, VoiceOutputLang } from "./languagePrefs";
 import { cancelStreamingTts } from "./ttsStream";
+import { cancelSyncedChunkTts } from "./syncedChunkTts";
+import { cancelQueuedSpeech } from "./ttsQueue";
 import { useVoice } from "./useVoice";
 
 type VoiceBridgeProps = {
@@ -31,6 +33,9 @@ export function VoiceBridge({
   agentVoiceBusy = false,
   disabled,
 }: VoiceBridgeProps) {
+  const [review, setReview] = useState(true);
+  const [draft, setDraft] = useState<{text: string; interrupted: boolean} | null>(null);
+  const [sending, setSending] = useState(false);
   const pending = useRef(false);
   const send = useRef(onTranscript);
   const stopMicRef = useRef<() => void>(() => {});
@@ -39,18 +44,23 @@ export function VoiceBridge({
     send.current = onTranscript;
   });
 
+  const submit = async (text: string, meta: {interrupted: boolean}) => {
+    if (pending.current || !text.trim()) return;
+    pending.current = true;
+    setSending(true);
+    setDraft(null);
+    stopMicRef.current();
+    try { await send.current(text.trim(), meta); }
+    finally { pending.current = false; setSending(false); }
+  };
   const voice = useVoice({
     sttLang,
     ttsLang,
     onTranscript: async (text, meta) => {
       if (pending.current) return;
-      pending.current = true;
       stopMicRef.current();
-      try {
-        await send.current(text, meta);
-      } finally {
-        pending.current = false;
-      }
+      if (review) { setDraft({text, interrupted: meta.interrupted}); return; }
+      await submit(text, meta);
     },
   });
   const { state, error, interim, supported, start, stop, speak, stopSpeaking, clearError } = voice;
@@ -64,10 +74,7 @@ export function VoiceBridge({
   }, [state, onSpeakingChange]);
 
   useEffect(() => {
-    if (!playReplyTts) {
-      pending.current = false;
-      return;
-    }
+    if (!playReplyTts) return;
     if (pending.current && lastReplyText) {
       pending.current = false;
       void speak(lastReplyText);
@@ -75,8 +82,11 @@ export function VoiceBridge({
   }, [lastReplyText, lastReplySeq, speak, playReplyTts]);
 
   const resetVoice = () => {
+    setDraft(null);
     pending.current = false;
     cancelStreamingTts();
+    cancelSyncedChunkTts();
+    cancelQueuedSpeech();
     stopSpeaking();
     stop();
   };
@@ -109,7 +119,7 @@ export function VoiceBridge({
           type="button"
           disabled={
             !supported ||
-            pending.current ||
+            sending || Boolean(draft) || pending.current ||
             (Boolean(disabled) && state === "idle" && !agentVoiceBusy)
           }
           onClick={handleMainButton}
@@ -149,6 +159,11 @@ export function VoiceBridge({
           </button>
         )}
       </div>
+      <label className="flex items-center gap-1 text-caption text-ink-muted"><input type="checkbox" checked={review} disabled={state !== "idle" || sending || !!draft} onChange={(e) => setReview(e.target.checked)} /> Review transcript before sending</label>
+      {draft && <div className="space-y-2 rounded-md border border-border-warm bg-canvas p-2">
+        <textarea aria-label="Review transcript" dir="auto" value={draft.text} onChange={(e) => setDraft({...draft, text:e.target.value})} className="w-full rounded-md border border-border-warm bg-white p-2 text-sm" />
+        <div className="flex gap-2"><button type="button" disabled={disabled || sending || !draft.text.trim()} onClick={() => void submit(draft.text, {interrupted:draft.interrupted})} className="rounded-md bg-terracotta px-3 py-1 text-xs text-white">Send</button><button type="button" onClick={() => setDraft(null)} className="text-xs text-ink-muted">Discard</button></div>
+      </div>}
       {interim && <p className="max-w-56 text-caption italic text-ink-muted">{interim}</p>}
       {error && (
         <p role="alert" className="max-w-56 text-caption text-danger">
