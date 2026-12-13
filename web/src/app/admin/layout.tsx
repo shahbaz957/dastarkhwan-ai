@@ -31,7 +31,7 @@ function AdminNav() {
           <Link
             key={item.href}
             href={item.href}
-            className={`whitespace-nowrap rounded-lg px-3.5 py-2.5 text-base font-semibold transition-colors ${
+            className={`whitespace-nowrap rounded-md px-3.5 py-2.5 text-base font-semibold transition-colors ${
               active
                 ? "bg-admin-brand text-white"
                 : "text-admin-text-muted hover:bg-admin-surface-muted hover:text-admin-text"
@@ -66,7 +66,7 @@ export default function AdminLayout({
               </h1>
             </div>
             <span
-              className={`mt-0 lg:mt-2.5 inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold border ${
+              className={`mt-0 lg:mt-2.5 inline-flex items-center rounded-md px-2.5 py-0.5 text-xs font-bold border ${
                 isMock
                   ? "bg-admin-warn-bg text-admin-warn-text border-admin-warn-border"
                   : "bg-admin-success-bg text-admin-success-text border-admin-success-border"

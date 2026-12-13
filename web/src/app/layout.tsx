@@ -1,16 +1,10 @@
 import type { Metadata } from "next";
-import { Playfair_Display, Plus_Jakarta_Sans } from "next/font/google";
+import { Montserrat } from "next/font/google";
 import "./globals.css";
 import { CustomerShell } from "@/components/CustomerShell";
 
-const playfair = Playfair_Display({
-  variable: "--font-playfair",
-  subsets: ["latin"],
-  weight: ["600", "700", "800"],
-});
-
-const jakarta = Plus_Jakarta_Sans({
-  variable: "--font-jakarta",
+const montserrat = Montserrat({
+  variable: "--font-montserrat",
   subsets: ["latin"],
   weight: ["400", "500", "600", "700", "800"],
 });
@@ -25,11 +19,8 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html
-      lang="en"
-      className={`${playfair.variable} ${jakarta.variable} h-full antialiased`}
-    >
-      <body className="flex min-h-full flex-col bg-[#FAF7F2] text-[#1C1917]">
+    <html lang="en" className={`${montserrat.variable} h-full antialiased`}>
+      <body className="flex min-h-full flex-col bg-canvas text-ink font-sans">
         <CustomerShell>{children}</CustomerShell>
       </body>
     </html>

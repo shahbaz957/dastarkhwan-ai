@@ -138,7 +138,7 @@ export default function KitchenQueuePage() {
         title="Kitchen Queue"
         subtitle="Auto-refreshes every 3 seconds • Forward-only status"
         action={
-          <span className="inline-flex items-center rounded-lg border border-admin-border bg-admin-surface px-4 py-2 text-base font-bold text-admin-text">
+          <span className="inline-flex items-center rounded-md border border-admin-border bg-admin-surface px-4 py-2 text-base font-bold text-admin-text">
             {liveOrders.length} Active
           </span>
         }
@@ -190,7 +190,7 @@ export default function KitchenQueuePage() {
                     </div>
 
                     {evalFailed && (
-                      <div className="mb-3 rounded-lg border border-admin-danger-border bg-admin-danger-bg px-3.5 py-2 text-sm font-bold text-admin-danger-text">
+                      <div className="mb-3 rounded-md border border-admin-danger-border bg-admin-danger-bg px-3.5 py-2 text-sm font-bold text-admin-danger-text">
                         Evaluation Failed — Verify before cooking:{" "}
                         {order.evaluation.mismatches.join(", ") || "Check details"}
                       </div>
@@ -204,7 +204,7 @@ export default function KitchenQueuePage() {
                     </p>
 
                     {order.kitchen_summary && (
-                      <div className="mb-3 rounded-lg bg-admin-brand-soft px-3.5 py-2 text-base font-semibold text-admin-text">
+                      <div className="mb-3 rounded-md bg-admin-brand-soft px-3.5 py-2 text-base font-semibold text-admin-text">
                         {order.kitchen_summary}
                       </div>
                     )}

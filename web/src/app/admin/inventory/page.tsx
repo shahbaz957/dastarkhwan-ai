@@ -101,7 +101,7 @@ export default function InventoryPage() {
           <select
             value={selectedId}
             onChange={(e) => setSelectedId(e.target.value)}
-            className="rounded-lg border border-admin-border bg-admin-surface px-3 py-2.5 text-base"
+            className="rounded-md border border-admin-border bg-admin-surface px-3 py-2.5 text-base"
           >
             {ingredients.map((item) => (
               <option key={item.ingredient_id} value={item.ingredient_id}>
@@ -115,7 +115,7 @@ export default function InventoryPage() {
             onChange={(e) =>
               setAdjType(e.target.value as "in" | "out" | "wastage")
             }
-            className="rounded-lg border border-admin-border bg-admin-surface px-3 py-2.5 text-base"
+            className="rounded-md border border-admin-border bg-admin-surface px-3 py-2.5 text-base"
           >
             <option value="in">Stock In (Delivery)</option>
             <option value="out">Stock Out</option>
@@ -130,7 +130,7 @@ export default function InventoryPage() {
             placeholder="Quantity"
             value={qty}
             onChange={(e) => setQty(e.target.value)}
-            className="rounded-lg border border-admin-border bg-admin-surface px-3 py-2.5 text-base"
+            className="rounded-md border border-admin-border bg-admin-surface px-3 py-2.5 text-base"
           />
 
           <input
@@ -138,7 +138,7 @@ export default function InventoryPage() {
             placeholder="Reason (optional)"
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            className="rounded-lg border border-admin-border bg-admin-surface px-3 py-2.5 text-base"
+            className="rounded-md border border-admin-border bg-admin-surface px-3 py-2.5 text-base"
           />
         </div>
 

@@ -1,16 +1,29 @@
 "use client";
 import { useEffect, useRef } from "react";
+import type { VoiceInputLang, VoiceOutputLang } from "./languagePrefs";
 import { useVoice } from "./useVoice";
 
 type VoiceBridgeProps = {
   sessionId?: string;
   lastReplyText: string | null;
+  lastReplySeq?: number;
+  sttLang?: VoiceInputLang;
+  ttsLang?: VoiceOutputLang;
   onTranscript: (text: string, opts?: { interrupted?: boolean }) => Promise<void>;
   onVoiceRating?: (rating: number, tags?: string[]) => Promise<void>;
+  onSpeakingChange?: (speaking: boolean) => void;
   disabled?: boolean;
 };
 
-export function VoiceBridge({ lastReplyText, onTranscript, disabled }: VoiceBridgeProps) {
+export function VoiceBridge({
+  lastReplyText,
+  lastReplySeq = 0,
+  sttLang = "ur-PK",
+  ttsLang = "ur-PK",
+  onTranscript,
+  onSpeakingChange,
+  disabled,
+}: VoiceBridgeProps) {
   const pending = useRef(false);
   const send = useRef(onTranscript);
 
@@ -19,7 +32,10 @@ export function VoiceBridge({ lastReplyText, onTranscript, disabled }: VoiceBrid
   });
 
   const voice = useVoice({
+    sttLang,
+    ttsLang,
     onTranscript: async (text, meta) => {
+      if (pending.current) return;
       pending.current = true;
       try {
         await send.current(text, meta);
@@ -31,11 +47,25 @@ export function VoiceBridge({ lastReplyText, onTranscript, disabled }: VoiceBrid
   const { state, error, interim, supported, start, stop, speak, stopSpeaking, clearError } = voice;
 
   useEffect(() => {
+    onSpeakingChange?.(state === "speaking");
+  }, [state, onSpeakingChange]);
+
+  useEffect(() => {
     if (pending.current && lastReplyText) {
       pending.current = false;
       void speak(lastReplyText);
     }
-  }, [lastReplyText, speak]);
+  }, [lastReplyText, lastReplySeq, speak]);
+
+  const handleMainButton = () => {
+    if (state === "idle") {
+      start();
+    } else {
+      pending.current = false;
+      stopSpeaking();
+      stop();
+    }
+  };
 
   const label = !supported
     ? "Voice N/A"
@@ -51,9 +81,11 @@ export function VoiceBridge({ lastReplyText, onTranscript, disabled }: VoiceBrid
         <button
           type="button"
           disabled={!supported || (Boolean(disabled) && state === "idle")}
-          onClick={() => (state === "idle" ? start() : stop())}
-          className={`flex h-10 items-center gap-2 rounded-full px-4 text-xs font-semibold text-white shadow-xs transition-colors disabled:opacity-50 ${
-            state === "listening" ? "animate-pulse bg-[#C2410C]" : "bg-[#D97706] hover:bg-[#B45309]"
+          onClick={handleMainButton}
+          className={`flex h-10 items-center gap-2 rounded-md px-4 text-xs font-semibold text-white shadow-xs transition-colors disabled:opacity-50 ${
+            state === "listening"
+              ? "animate-pulse bg-terracotta"
+              : "bg-terracotta hover:bg-terracotta-dark"
           }`}
         >
           <svg className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -66,15 +98,15 @@ export function VoiceBridge({ lastReplyText, onTranscript, disabled }: VoiceBrid
           <button
             type="button"
             onClick={stopSpeaking}
-            className="h-10 rounded-full border border-[#EAE2D6] bg-[#F6F2EB] px-3.5 text-xs font-medium text-[#6B6258] hover:bg-[#EDE6DA]"
+            className="h-10 rounded-md border border-border-warm bg-surface-soft px-3.5 text-xs font-medium text-ink-muted hover:bg-border-subtle"
           >
             Stop
           </button>
         )}
       </div>
-      {interim && <p className="max-w-56 text-[11px] italic text-[#6B6258]">{interim}</p>}
+      {interim && <p className="max-w-56 text-caption italic text-ink-muted">{interim}</p>}
       {error && (
-        <p role="alert" className="max-w-56 text-[11px] text-red-700">
+        <p role="alert" className="max-w-56 text-caption text-danger">
           {error}{" "}
           <button type="button" onClick={clearError} className="underline">
             dismiss

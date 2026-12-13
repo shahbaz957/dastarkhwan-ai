@@ -72,19 +72,19 @@ export function CartDrawer() {
       aria-modal="true"
       aria-label="Your Cart"
     >
-      <div className="flex h-full w-full max-w-md flex-col bg-white shadow-2xl">
+      <div className="flex h-full w-full max-w-md flex-col bg-surface shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4">
+        <div className="flex items-center justify-between border-b border-border-warm px-5 py-4">
           <div>
-            <h2 className="text-lg font-bold text-zinc-900">Your Cart</h2>
-            <p className="text-xs text-zinc-500">
+            <h2 className="text-lg font-bold text-ink">Your Cart</h2>
+            <p className="text-xs text-ink-muted">
               All prices &amp; totals verified by server
             </p>
           </div>
           <button
             type="button"
             onClick={() => setCartOpen(false)}
-            className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
+            className="rounded-md p-1.5 text-ink-muted hover:bg-surface-soft hover:text-ink"
             aria-label="Close cart"
           >
             ✕
@@ -95,7 +95,7 @@ export function CartDrawer() {
         <div className="flex-1 space-y-5 overflow-y-auto p-5">
           {cart.items.length === 0 ? (
             <div className="py-12 text-center">
-              <p className="text-sm font-medium text-zinc-600">
+              <p className="text-sm font-medium text-ink-muted">
                 Your cart is empty.
               </p>
               <p className="mt-1 text-xs text-zinc-400">
@@ -106,7 +106,7 @@ export function CartDrawer() {
             groupedItems.map(([groupLabel, items]) => (
               <div key={groupLabel} className="space-y-2.5">
                 <div className="flex items-center gap-2">
-                  <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900">
+                  <span className="rounded-md bg-warn-soft px-2.5 py-0.5 text-xs font-bold text-warn-text">
                     {groupLabel}
                   </span>
                   <div className="h-px flex-1 bg-zinc-200" />
@@ -115,18 +115,18 @@ export function CartDrawer() {
                 {items.map((item, idx) => (
                   <div
                     key={`${item.item_id}-${idx}`}
-                    className="rounded-xl border border-zinc-200 p-3.5"
+                    className="rounded-md border border-border-warm p-3.5"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <p className="text-sm font-bold text-zinc-900">
+                        <p className="text-sm font-bold text-ink">
                           {item.qty} × {item.name}
                         </p>
-                        <p className="text-xs text-zinc-500">
+                        <p className="text-xs text-ink-muted">
                           Rs {item.unit_price.toLocaleString()} each
                         </p>
                       </div>
-                      <span className="text-sm font-bold text-zinc-900">
+                      <span className="text-sm font-bold text-ink">
                         Rs {item.line_total.toLocaleString()}
                       </span>
                     </div>
@@ -137,7 +137,7 @@ export function CartDrawer() {
                         {Object.entries(item.modifiers).map(([k, v]) => (
                           <span
                             key={k}
-                            className="rounded bg-zinc-100 px-2 py-0.5 text-[11px] capitalize text-zinc-700"
+                            className="rounded bg-surface-soft px-2 py-0.5 text-[11px] capitalize text-ink-muted"
                           >
                             {k.replaceAll("_", " ")}: {v.replaceAll("_", " ")}
                           </span>
@@ -147,7 +147,7 @@ export function CartDrawer() {
 
                     {/* Deal Selections */}
                     {Object.keys(item.selections || {}).length > 0 && (
-                      <ul className="mt-2 space-y-0.5 border-l-2 border-amber-300 pl-2.5 text-xs text-zinc-600">
+                      <ul className="mt-2 space-y-0.5 border-l-2 border-warn-border pl-2.5 text-xs text-ink-muted">
                         {Object.entries(item.selections).map(([slot, val]) => (
                           <li key={slot}>
                             <span className="font-medium capitalize">
@@ -165,7 +165,7 @@ export function CartDrawer() {
                         type="button"
                         disabled={chatLoading}
                         onClick={() => handleEditItem(item, "plus")}
-                        className="rounded-lg border border-zinc-200 px-2 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
+                        className="rounded-md border border-border-warm px-2 py-1 text-[11px] font-medium text-ink-muted hover:bg-canvas disabled:opacity-50"
                       >
                         +1 More
                       </button>
@@ -173,7 +173,7 @@ export function CartDrawer() {
                         type="button"
                         disabled={chatLoading}
                         onClick={() => handleEditItem(item, "remove")}
-                        className="rounded-lg border border-red-200 px-2 py-1 text-[11px] font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                        className="rounded-md border border-danger-border px-2 py-1 text-[11px] font-medium text-danger hover:bg-danger-soft disabled:opacity-50"
                       >
                         Remove
                       </button>
@@ -186,16 +186,16 @@ export function CartDrawer() {
 
           {/* Advance Pickup / Order for Later (Module 6) */}
           {cart.items.length > 0 && (
-            <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5 space-y-2">
+            <div className="rounded-md border border-border-warm bg-canvas p-3.5 space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-zinc-900">
+                <span className="text-xs font-bold text-ink">
                   Order for Later / Advance Pickup
                 </span>
                 {(scheduledFor || scheduledPickerValue) && (
                   <button
                     type="button"
                     onClick={clearScheduledPicker}
-                    className="text-[11px] font-medium text-red-600 hover:underline"
+                    className="text-[11px] font-medium text-danger hover:underline"
                   >
                     Switch to Now
                   </button>
@@ -203,7 +203,7 @@ export function CartDrawer() {
               </div>
 
               {scheduledFor ? (
-                <div className="rounded-lg bg-amber-100/80 px-3 py-2 text-xs text-amber-950">
+                <div className="rounded-md bg-warn-soft/80 px-3 py-2 text-xs text-warn-text">
                   <p className="font-semibold">
                     Pickup scheduled: {new Date(scheduledFor).toLocaleString()}
                   </p>
@@ -220,13 +220,13 @@ export function CartDrawer() {
                     type="datetime-local"
                     value={scheduledPickerValue}
                     onChange={(e) => setScheduledPickerValue(e.target.value)}
-                    className="flex-1 rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs text-zinc-900"
+                    className="flex-1 rounded-md border border-border-warm bg-surface px-2.5 py-1.5 text-xs text-ink"
                   />
                   <button
                     type="button"
                     disabled={!scheduledPickerValue || chatLoading}
                     onClick={handleApplyPickupTime}
-                    className="rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-40"
+                    className="rounded-md bg-ink px-3 py-1.5 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-40"
                   >
                     Set
                   </button>
@@ -238,10 +238,10 @@ export function CartDrawer() {
           {/* Workload ETA Notice (Module 8) */}
           {etaMinutes !== null && cart.items.length > 0 && (
             <div
-              className={`rounded-xl border px-3.5 py-2.5 text-xs ${
+              className={`rounded-md border px-3.5 py-2.5 text-xs ${
                 etaMinutes >= 35
-                  ? "border-orange-200 bg-orange-50 text-orange-900"
-                  : "border-emerald-200 bg-emerald-50 text-emerald-900"
+                  ? "border-warn-border bg-warn-soft text-warn-text"
+                  : "border-emerald-brand/30 bg-success-soft text-emerald-brand"
               }`}
             >
               <span className="font-semibold">
@@ -257,24 +257,24 @@ export function CartDrawer() {
         </div>
 
         {/* Footer Totals (strictly from API) */}
-        <div className="border-t border-zinc-200 bg-zinc-50 p-5 space-y-3">
+        <div className="border-t border-border-warm bg-canvas p-5 space-y-3">
           <div className="space-y-1 text-sm">
-            <div className="flex justify-between text-zinc-600">
+            <div className="flex justify-between text-ink-muted">
               <span>Subtotal</span>
               <span>Rs {cart.subtotal.toLocaleString()}</span>
             </div>
-            <div className="flex justify-between text-zinc-600">
+            <div className="flex justify-between text-ink-muted">
               <span>Tax</span>
               <span>Rs {cart.tax.toLocaleString()}</span>
             </div>
-            <div className="flex justify-between border-t border-zinc-200 pt-2 text-base font-bold text-zinc-900">
+            <div className="flex justify-between border-t border-border-warm pt-2 text-base font-bold text-ink">
               <span>Total</span>
               <span>Rs {cart.total.toLocaleString()}</span>
             </div>
           </div>
 
           {confirmError && (
-            <p className="rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+            <p className="rounded-md bg-danger-soft px-3 py-2 text-xs font-medium text-danger">
               {confirmError}
             </p>
           )}
@@ -284,14 +284,14 @@ export function CartDrawer() {
               type="button"
               disabled={confirmLoading || cart.items.length === 0}
               onClick={handleConfirm}
-              className="w-full rounded-xl bg-emerald-600 py-3 text-sm font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
+              className="w-full rounded-md bg-terracotta py-3 text-sm font-bold text-white shadow-sm hover:bg-terracotta-dark disabled:opacity-50"
             >
               {confirmLoading
                 ? "Placing Order..."
                 : `Confirm Order • Rs ${cart.total.toLocaleString()}`}
             </button>
           ) : (
-            <p className="text-center text-xs text-zinc-500">
+            <p className="text-center text-xs text-ink-muted">
               {cart.items.length > 0
                 ? "Complete any pending questions in chat to confirm your order."
                 : "Add items to begin your order."}

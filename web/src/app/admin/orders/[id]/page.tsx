@@ -97,7 +97,7 @@ function OrderDetailContent() {
       />
 
       {order.evaluation && !order.evaluation.passed && (
-        <div className="rounded-xl border-2 border-admin-danger-border bg-admin-danger-bg p-5 text-admin-danger-text">
+        <div className="rounded-md border-2 border-admin-danger-border bg-admin-danger-bg p-5 text-admin-danger-text">
           <p className="text-lg font-bold">Evaluation Failed — Review Before Cooking</p>
           <ul className="list-disc pl-5 mt-2 text-base">
             {order.evaluation.mismatches.map((m, i) => (
@@ -165,7 +165,7 @@ function OrderDetailContent() {
                 return (
                   <li
                     key={step}
-                    className={`rounded-lg px-3.5 py-2 text-base font-semibold capitalize border ${
+                    className={`rounded-md px-3.5 py-2 text-base font-semibold capitalize border ${
                       done
                         ? "bg-admin-success-bg text-admin-success-text border-admin-success-border"
                         : "bg-admin-surface-muted text-admin-text-muted border-admin-border"

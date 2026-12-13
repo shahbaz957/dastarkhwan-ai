@@ -1,6 +1,8 @@
 "use client";
 
 import React from "react";
+import { Button } from "@/components/ui/Button";
+import { Spinner } from "@/components/ui/Spinner";
 
 export function PageHeader({
   title,
@@ -29,7 +31,7 @@ export function PageHeader({
 export function LoadingState({ label = "Loading data..." }: { label?: string }) {
   return (
     <div className="admin-card p-10 text-center">
-      <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-admin-border border-t-admin-brand mb-3" />
+      <Spinner className="mb-3 border-admin-border border-t-admin-brand" />
       <p className="text-lg font-medium text-admin-text-muted">{label}</p>
     </div>
   );
@@ -60,14 +62,14 @@ export function ErrorState({
   onRetry: () => void;
 }) {
   return (
-    <div className="rounded-xl border border-admin-danger-border bg-admin-danger-bg p-6 text-center">
+    <div className="rounded-md border border-admin-danger-border bg-admin-danger-bg p-6 text-center">
       <p className="text-lg font-bold text-admin-danger-text">
         Something went wrong
       </p>
       <p className="text-base text-admin-danger-text mt-1 mb-4">{message}</p>
-      <button onClick={onRetry} className="admin-btn-primary">
+      <Button variant="adminPrimary" onClick={onRetry}>
         Retry
-      </button>
+      </Button>
     </div>
   );
 }
@@ -91,7 +93,7 @@ export function StatusBadge({
 }) {
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-3 py-1 text-sm font-semibold capitalize ${TONE_MAP[tone]}`}
+      className={`inline-flex items-center rounded-md border px-3 py-1 text-sm font-semibold capitalize ${TONE_MAP[tone]}`}
     >
       {label.replace(/_/g, " ")}
     </span>

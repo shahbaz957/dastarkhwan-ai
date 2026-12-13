@@ -6,4 +6,7 @@ langgraph
 langgraph-checkpoint-postgres
 langchain
 langchain-groq
-dotenv
+groq
+edge-tts
+python-multipart
+python-dotenv

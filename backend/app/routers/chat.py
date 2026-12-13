@@ -18,6 +18,8 @@ class ChatRequest(BaseModel):
     message: str
     channel: str
     interrupted: bool = False
+    reply_language: str | None = None  # "ur" | "en"
+    input_language: str | None = None  # "ur" | "en"
 
 
 def _response_from_graph(result: dict[str, Any], session_id: str) -> dict[str, Any]:
@@ -100,6 +102,8 @@ def chat(
                 "reply_text": payload.message,
                 "channel": payload.channel,
                 "interrupted": payload.interrupted,
+                "reply_language": payload.reply_language,
+                "input_language": payload.input_language,
             },
         )
     except Exception as exc:

@@ -1,0 +1,224 @@
+export type BackendSttSession = { stop: () => void };
+
+type Opts = {
+  apiBase: string;
+  lang: string;
+  isSpeaking: () => boolean;
+  onSpeechStart: () => void;
+  onResult: (finalText: string, interimText: string) => void;
+  onError: (code: string, message: string) => void;
+};
+
+const SPEECH_RMS_THRESHOLD = 0.035;
+const MIN_PEAK_RMS = 0.045;
+const MIN_SPEECH_FRAMES = 3;
+const MIN_BLOB_BYTES = 1500;
+const TTS_COOLDOWN_MS = 650;
+
+export async function startBackendStt({
+  apiBase,
+  lang,
+  isSpeaking,
+  onResult,
+  onError,
+}: Opts): Promise<BackendSttSession | null> {
+  if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+    onError("unsupported", "Microphone capture is not supported in this browser.");
+    return null;
+  }
+
+  let stream: MediaStream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      },
+    });
+  } catch (e) {
+    const name = (e as DOMException).name;
+    if (name === "NotFoundError") onError("audio-capture", "No microphone found.");
+    else onError("not-allowed", "Microphone permission denied.");
+    return null;
+  }
+
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  const audioCtx = AudioCtx ? new AudioCtx() : null;
+  const analyser = audioCtx ? audioCtx.createAnalyser() : null;
+  let source: MediaStreamAudioSourceNode | null = null;
+  if (audioCtx && analyser) {
+    analyser.fftSize = 1024;
+    source = audioCtx.createMediaStreamSource(stream);
+    source.connect(analyser);
+  }
+  const pcmBuffer = analyser ? new Float32Array(analyser.fftSize) : null;
+
+  const mimeType =
+    typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+      ? "audio/webm;codecs=opus"
+      : typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported("audio/webm")
+        ? "audio/webm"
+        : "";
+
+  let stopped = false;
+  let recorder: MediaRecorder | null = null;
+  let chunks: BlobPart[] = [];
+  let speechDetected = false;
+  let speechFrames = 0;
+  let peakRms = 0;
+  let speechStartedAt = 0;
+  let lastVoiceAt = 0;
+  let segmentStartedAt = 0;
+  let lastSpeakingAt = 0;
+  let rotating = false;
+
+  const uploadSegment = async (blob: Blob, hadSpeech: boolean) => {
+    if (!hadSpeech || blob.size < MIN_BLOB_BYTES) {
+      onResult("", "");
+      return;
+    }
+    onResult("", "سمجھ رہا ہوں...");
+    try {
+      const form = new FormData();
+      form.append("file", blob, "speech.webm");
+      form.append("lang", lang);
+      const res = await fetch(`${apiBase}/voice/transcribe`, {
+        method: "POST",
+        body: form,
+      });
+      if (!res.ok) {
+        let detail = `Transcription failed (${res.status})`;
+        try {
+          const err = (await res.json()) as { detail?: string };
+          if (err.detail) detail = err.detail;
+        } catch {
+          // ignore parse errors
+        }
+        onError("backend-stt-error", detail);
+        return;
+      }
+      const data = (await res.json()) as { text?: string };
+      const text = (data.text ?? "").trim();
+      onResult(text, "");
+    } catch {
+      onError("network", "Could not reach voice transcription server.");
+    }
+  };
+
+  const startRecorder = () => {
+    if (stopped) return;
+    chunks = [];
+    speechDetected = false;
+    speechFrames = 0;
+    peakRms = 0;
+    speechStartedAt = 0;
+    lastVoiceAt = 0;
+    segmentStartedAt = Date.now();
+    rotating = false;
+
+    const r = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+    recorder = r;
+    r.ondataavailable = (ev) => {
+      if (ev.data.size > 0) chunks.push(ev.data);
+    };
+    r.onstop = () => {
+      const blob = new Blob(chunks, { type: mimeType || "audio/webm" });
+      const hadSpeech = speechDetected && peakRms >= MIN_PEAK_RMS;
+      chunks = [];
+      if (!stopped) {
+        startRecorder();
+      }
+      void uploadSegment(blob, hadSpeech);
+    };
+    r.start(200);
+  };
+
+  startRecorder();
+
+  const vadTimer = window.setInterval(() => {
+    if (stopped || !analyser || !pcmBuffer) return;
+    const now = Date.now();
+
+    // Pause capture while TTS is playing and during short post-playback echo tail
+    if (isSpeaking()) {
+      lastSpeakingAt = now;
+      if (speechDetected || chunks.length > 0) {
+        speechDetected = false;
+        speechFrames = 0;
+        peakRms = 0;
+        if (recorder?.state === "recording" && !rotating) {
+          rotating = true;
+          recorder.stop();
+        }
+      }
+      return;
+    }
+
+    if (now - lastSpeakingAt < TTS_COOLDOWN_MS) {
+      speechDetected = false;
+      speechFrames = 0;
+      peakRms = 0;
+      return;
+    }
+
+    analyser.getFloatTimeDomainData(pcmBuffer);
+    let sumSq = 0;
+    for (let i = 0; i < pcmBuffer.length; i++) {
+      sumSq += pcmBuffer[i] * pcmBuffer[i];
+    }
+    const rms = Math.sqrt(sumSq / pcmBuffer.length);
+
+    if (rms > SPEECH_RMS_THRESHOLD) {
+      speechFrames += 1;
+      if (rms > peakRms) peakRms = rms;
+      if (!speechDetected && speechFrames >= MIN_SPEECH_FRAMES) {
+        speechDetected = true;
+        speechStartedAt = now;
+        onResult("", "سن رہا ہوں...");
+      }
+      if (speechDetected) {
+        lastVoiceAt = now;
+      }
+    } else {
+      speechFrames = 0;
+    }
+
+    if (speechDetected && recorder?.state === "recording" && !rotating) {
+      const silenceMs = now - lastVoiceAt;
+      const utterMs = now - speechStartedAt;
+      if ((silenceMs >= 950 && utterMs >= 400) || utterMs >= 15000) {
+        rotating = true;
+        recorder.stop();
+      }
+    } else if (!speechDetected && now - segmentStartedAt >= 5000 && recorder?.state === "recording" && !rotating) {
+      // Discard idle buffer periodically so speaker echo/noise never accumulates
+      rotating = true;
+      recorder.stop();
+    }
+  }, 60);
+
+  return {
+    stop: () => {
+      if (stopped) return;
+      stopped = true;
+      window.clearInterval(vadTimer);
+      try {
+        if (recorder && recorder.state !== "inactive") {
+          // If user tapped stop without finishing a speech segment, discard incomplete noise
+          if (!speechDetected || peakRms < MIN_PEAK_RMS) {
+            speechDetected = false;
+          }
+          recorder.stop();
+        }
+      } catch {
+        // ignore stop errors
+      }
+      source?.disconnect();
+      void audioCtx?.close().catch(() => {});
+      stream.getTracks().forEach((t) => t.stop());
+    },
+  };
+}

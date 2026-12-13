@@ -112,7 +112,7 @@ export default function HandoffsPage() {
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                <div className="rounded-lg bg-admin-surface-muted p-4 space-y-2">
+                <div className="rounded-md bg-admin-surface-muted p-4 space-y-2">
                   <p className="text-sm font-bold uppercase text-admin-text-muted">
                     Transcript / Context
                   </p>
@@ -128,7 +128,7 @@ export default function HandoffsPage() {
                   )}
                 </div>
 
-                <div className="rounded-lg border border-admin-border p-4 space-y-2">
+                <div className="rounded-md border border-admin-border p-4 space-y-2">
                   <p className="text-sm font-bold uppercase text-admin-text-muted">
                     Customer Cart
                   </p>
@@ -153,7 +153,7 @@ export default function HandoffsPage() {
               </div>
 
               {c.staff_reply && (
-                <div className="rounded-lg border border-admin-success-border bg-admin-success-bg px-4 py-2.5 text-base font-semibold text-admin-success-text">
+                <div className="rounded-md border border-admin-success-border bg-admin-success-bg px-4 py-2.5 text-base font-semibold text-admin-success-text">
                   Customer resumed: &ldquo;{c.staff_reply}&rdquo;
                 </div>
               )}

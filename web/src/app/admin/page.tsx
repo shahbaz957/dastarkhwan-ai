@@ -116,13 +116,13 @@ export default function AdminDashboardPage() {
             {data.alerts.alerts.map((alert, idx) => (
               <div
                 key={`${alert.ingredient_id}-${idx}`}
-                className="rounded-lg border border-admin-warn-border bg-admin-warn-bg px-4 py-3 text-admin-warn-text font-medium"
+                className="rounded-md border border-admin-warn-border bg-admin-warn-bg px-4 py-3 text-admin-warn-text font-medium"
               >
                 {alert.message}
               </div>
             ))}
             {data.pickups.advance_pickups.length > 0 && (
-              <div className="rounded-lg border border-admin-info-border bg-admin-info-bg px-4 py-3 text-admin-info-text font-medium">
+              <div className="rounded-md border border-admin-info-border bg-admin-info-bg px-4 py-3 text-admin-info-text font-medium">
                 {data.pickups.advance_pickups.length} advance pickup(s) tracked —{" "}
                 <Link href="/admin/pickups" className="underline font-bold">
                   View board

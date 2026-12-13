@@ -2,7 +2,9 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { getRecognitionCtor, type SpeechRecognitionLike } from "./speechRecognition";
 import { DEEPGRAM_KEY, startDeepgram, type DgSession } from "./deepgramStt";
+import { startBackendStt, type BackendSttSession } from "./backendStt";
 import { cancelSpeech, speakText, ttsSupported } from "./tts";
+import { API_BASE_URL, USE_MOCKS } from "@/lib/api";
 
 export type VoiceState = "idle" | "listening" | "speaking";
 export type TranscriptMeta = { interrupted: boolean };
@@ -15,20 +17,22 @@ export type UseVoiceOptions = {
   sttLang?: string;
   ttsLang?: string;
 
-  engine?: "auto" | "deepgram" | "browser";
+  engine?: "auto" | "backend" | "deepgram" | "browser";
   onFailure?: (f: VoiceFailure) => void;
 };
 
 const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
 
-export function useVoice({ onTranscript, sttLang = "ur-PK", ttsLang = "en-IN", engine = "auto", onFailure }: UseVoiceOptions) {
+export function useVoice({ onTranscript, sttLang = "ur-PK", ttsLang = "ur-PK", engine = "auto", onFailure }: UseVoiceOptions) {
   const [state, setState] = useState<VoiceState>("idle");
   const [error, setError] = useState<string | null>(null);
   const [interim, setInterim] = useState("");
 
   const supported = useSyncExternalStore(
     () => () => {},
-    () => getRecognitionCtor() !== null,
+    () =>
+      getRecognitionCtor() !== null ||
+      (typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getUserMedia)),
     () => true,
   );
   const [failures, setFailures] = useState<VoiceFailure[]>([]);
@@ -46,6 +50,7 @@ export function useVoice({ onTranscript, sttLang = "ur-PK", ttsLang = "en-IN", e
   const cbFailure = useRef(onFailure);
   const langRef = useRef({ sttLang, ttsLang, engine });
   const dgRef = useRef<DgSession | null>(null);
+  const backendRef = useRef<BackendSttSession | null>(null);
   const startBrowserRef = useRef<() => void>(() => {});
 
   useEffect(() => {
@@ -89,7 +94,9 @@ export function useVoice({ onTranscript, sttLang = "ur-PK", ttsLang = "en-IN", e
       speakStart.current = Date.now();
       refresh();
       try {
-        await speakText(text, langRef.current.ttsLang);
+        await speakText(text, langRef.current.ttsLang, {
+          apiBase: USE_MOCKS ? undefined : API_BASE_URL,
+        });
       } catch {
         setError("Voice playback failed. Reply is shown as text.");
       } finally {
@@ -111,7 +118,13 @@ export function useVoice({ onTranscript, sttLang = "ur-PK", ttsLang = "en-IN", e
     };
     handleResultRef.current = (finalText, interimText) => {
       const heard = (finalText || interimText).trim();
-      if (speaking.current && heard.length >= 3 && Date.now() - speakStart.current > 500 && !isEcho(heard)) {
+      if (
+        !backendRef.current &&
+        speaking.current &&
+        heard.length >= 3 &&
+        Date.now() - speakStart.current > 500 &&
+        !isEcho(heard)
+      ) {
         bargeIn();
       }
       setInterim(interimText.trim());
@@ -227,6 +240,43 @@ export function useVoice({ onTranscript, sttLang = "ur-PK", ttsLang = "en-IN", e
     setError(null);
     micOn.current = true;
     const { engine: eng, sttLang: lang } = langRef.current;
+    const useBackend =
+      eng === "backend" || (eng === "auto" && !USE_MOCKS);
+    if (useBackend) {
+      refresh();
+      void startBackendStt({
+        apiBase: API_BASE_URL,
+        lang,
+        isSpeaking: () => speaking.current,
+        onSpeechStart: () => {
+          if (speaking.current && Date.now() - speakStart.current > 500) {
+            bargeIn();
+          }
+        },
+        onResult: (f, i) => handleResultRef.current(f, i),
+        onError: (code, message) => {
+          backendRef.current?.stop();
+          backendRef.current = null;
+          logFailure("error", `backend:${code}`);
+          if (code === "not-allowed" || code === "audio-capture") {
+            micOn.current = false;
+            setError(`${message} You can still type your order.`);
+            refresh();
+            return;
+          }
+          if (micOn.current) {
+            setError(`${message} Using browser voice instead.`);
+            startBrowserRef.current();
+          }
+        },
+      }).then((session) => {
+        if (!session) return;
+        if (!micOn.current) session.stop();
+        else backendRef.current = session;
+      });
+      return;
+    }
+
     const useDg = eng === "deepgram" || (eng === "auto" && DEEPGRAM_KEY !== "");
     if (!useDg) {
       startBrowser();
@@ -257,10 +307,12 @@ export function useVoice({ onTranscript, sttLang = "ur-PK", ttsLang = "en-IN", e
       if (!micOn.current) session.stop();
       else dgRef.current = session;
     });
-  }, [startBrowser, refresh, logFailure]);
+  }, [startBrowser, refresh, logFailure, bargeIn]);
 
   const stop = useCallback(() => {
     micOn.current = false;
+    backendRef.current?.stop();
+    backendRef.current = null;
     dgRef.current?.stop();
     dgRef.current = null;
     rec.current?.abort();
@@ -272,6 +324,7 @@ export function useVoice({ onTranscript, sttLang = "ur-PK", ttsLang = "en-IN", e
   useEffect(
     () => () => {
       micOn.current = false;
+      backendRef.current?.stop();
       dgRef.current?.stop();
       rec.current?.abort();
       cancelSpeech();

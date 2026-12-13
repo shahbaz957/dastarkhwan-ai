@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCustomer } from "@/context/CustomerContext";
+import { Badge, Button } from "@/components/ui";
+import { cn } from "@/lib/cn";
 
 const NAV_LINKS = [
   { href: "/", label: "Home", icon: "home" },
@@ -48,6 +50,52 @@ function NavIcon({ name }: { name: (typeof NAV_LINKS)[number]["icon"] }) {
   }
 }
 
+function NavLink({
+  link,
+  active,
+  mobile,
+  ordersCount,
+}: {
+  link: (typeof NAV_LINKS)[number];
+  active: boolean;
+  mobile?: boolean;
+  ordersCount: number;
+}) {
+  return (
+    <Link
+      href={link.href}
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1.5 rounded-md px-3.5 py-2 text-xs font-semibold transition-colors",
+        mobile
+          ? active
+            ? "bg-brand-soft text-terracotta"
+            : "bg-canvas text-ink-muted"
+          : active
+            ? "bg-brand-soft text-terracotta"
+            : "text-ink-muted hover:bg-canvas hover:text-ink",
+        mobile && "py-1.5 px-3"
+      )}
+    >
+      <NavIcon name={link.icon} />
+      <span>{link.label}</span>
+      {link.href === "/orders" && ordersCount > 0 && (
+        <span
+          className={cn(
+            "rounded-md px-1.5 text-[10px] font-bold",
+            mobile
+              ? active
+                ? "bg-white/25 text-white"
+                : "bg-border-warm text-ink"
+              : "bg-terracotta/15 text-terracotta"
+          )}
+        >
+          {ordersCount}
+        </span>
+      )}
+    </Link>
+  );
+}
+
 export function Navbar() {
   const pathname = usePathname();
   const { cart, trackedOrders, setCartOpen } = useCustomer();
@@ -56,78 +104,58 @@ export function Navbar() {
   const itemCount = cart.items.reduce((sum, item) => sum + (item.qty || 1), 0);
 
   return (
-    <header className="sticky top-0 z-30 border-b border-[#EAE2D6] bg-white/95 backdrop-blur-sm">
+    <header className="sticky top-0 z-30 border-b border-border-warm bg-surface/95 backdrop-blur-sm">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-        {/* Brand */}
         <div className="flex items-center gap-3">
           <Link href="/" className="flex items-center gap-2.5">
-            <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#C2410C] font-serif text-lg font-bold text-white shadow-xs">
+            <span className="flex h-10 w-10 items-center justify-center rounded-md bg-terracotta text-lg font-bold text-white shadow-xs">
               د
             </span>
             <div>
-              <p className="font-serif text-base font-bold leading-tight text-[#1C1917]">
+              <p className="text-base font-bold leading-tight text-ink">
                 Dastarkhwan
               </p>
-              <p className="text-[10px] font-semibold tracking-widest uppercase text-[#6B6258]">
+              <p className="text-micro font-semibold tracking-widest uppercase text-ink-muted">
                 AI · Lahore
               </p>
             </div>
           </Link>
 
-          <span
-            className={`hidden items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-semibold sm:inline-flex ${
-              isMock
-                ? "bg-[#FAF2EA] text-[#C2410C]"
-                : "bg-[#EDF7F0] text-[#0F5132]"
-            }`}
+          <Badge
+            tone={isMock ? "mock" : "live"}
+            dot
+            className="hidden sm:inline-flex normal-case tracking-normal"
           >
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${
-                isMock ? "bg-[#C2410C]" : "bg-[#0F5132]"
-              }`}
-            />
             {isMock ? "Mock" : "Live"}
-          </span>
+          </Badge>
         </div>
 
-        {/* Desktop Nav */}
         <nav className="hidden items-center gap-1 md:flex">
           {NAV_LINKS.map((link) => {
             const active =
               link.href === "/"
                 ? pathname === "/"
                 : pathname?.startsWith(link.href);
-
             return (
-              <Link
+              <NavLink
                 key={link.href}
-                href={link.href}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition-colors ${
-                  active
-                    ? "bg-[#FAF2EA] text-[#C2410C]"
-                    : "text-[#6B6258] hover:bg-[#FAF7F2] hover:text-[#1C1917]"
-                }`}
-              >
-                <NavIcon name={link.icon} />
-                <span>{link.label}</span>
-                {link.href === "/orders" && trackedOrders.length > 0 && (
-                  <span className="rounded-full bg-[#C2410C]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#C2410C]">
-                    {trackedOrders.length}
-                  </span>
-                )}
-              </Link>
+                link={link}
+                active={!!active}
+                ordersCount={trackedOrders.length}
+              />
             );
           })}
         </nav>
 
-        {/* Cart Pill */}
-        <button
+        <Button
           type="button"
+          variant="secondary"
+          size="sm"
           onClick={() => setCartOpen(true)}
-          className="inline-flex items-center gap-2 rounded-full border border-[#EAE2D6] bg-white px-4 py-2 text-xs font-bold text-[#1C1917] shadow-2xs transition-colors hover:border-[#C2410C] hover:bg-[#FAF7F2]"
+          className="font-bold"
         >
           <svg
-            className="h-4 w-4 text-[#C2410C]"
+            className="h-4 w-4 text-terracotta"
             fill="none"
             viewBox="0 0 24 24"
             stroke="currentColor"
@@ -142,39 +170,23 @@ export function Navbar() {
             <circle cx="17.5" cy="20" r="1.25" fill="currentColor" />
           </svg>
           <span>Cart ({itemCount})</span>
-        </button>
+        </Button>
       </div>
 
-      {/* Mobile Scrollable Pill Bar */}
-      <nav className="flex items-center gap-1.5 overflow-x-auto border-t border-[#F0E9DE] px-4 py-2 md:hidden">
+      <nav className="flex items-center gap-1.5 overflow-x-auto border-t border-border-subtle px-4 py-2 md:hidden">
         {NAV_LINKS.map((link) => {
           const active =
             link.href === "/"
               ? pathname === "/"
               : pathname?.startsWith(link.href);
-
           return (
-            <Link
+            <NavLink
               key={link.href}
-              href={link.href}
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
-                active
-                  ? "bg-[#C2410C] text-white"
-                  : "bg-[#FAF7F2] text-[#6B6258]"
-              }`}
-            >
-              <NavIcon name={link.icon} />
-              <span>{link.label}</span>
-              {link.href === "/orders" && trackedOrders.length > 0 && (
-                <span
-                  className={`rounded-full px-1.5 text-[10px] font-bold ${
-                    active ? "bg-white/25 text-white" : "bg-[#EAE2D6] text-[#1C1917]"
-                  }`}
-                >
-                  {trackedOrders.length}
-                </span>
-              )}
-            </Link>
+              link={link}
+              active={!!active}
+              mobile
+              ordersCount={trackedOrders.length}
+            />
           );
         })}
       </nav>

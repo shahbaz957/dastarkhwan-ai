@@ -84,12 +84,12 @@ export default function MenuAvailabilityPage() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search dish name..."
-          className="flex-1 rounded-lg border border-admin-border bg-admin-surface px-4 py-2 text-base"
+          className="flex-1 rounded-md border border-admin-border bg-admin-surface px-4 py-2 text-base"
         />
         <select
           value={category}
           onChange={(e) => setCategory(e.target.value)}
-          className="rounded-lg border border-admin-border bg-admin-surface px-4 py-2 text-base capitalize"
+          className="rounded-md border border-admin-border bg-admin-surface px-4 py-2 text-base capitalize"
         >
           {categories.map((c) => (
             <option key={c} value={c}>

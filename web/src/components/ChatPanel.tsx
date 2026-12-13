@@ -59,24 +59,24 @@ export function ChatPanel() {
   };
 
   return (
-    <section className="flex h-160 flex-col rounded-2xl border border-zinc-200 bg-white shadow-xs">
+    <section className="flex h-160 flex-col rounded-md border border-border-warm bg-surface shadow-xs">
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-zinc-200 px-4 py-3">
+      <div className="flex items-center justify-between border-b border-border-warm px-4 py-3">
         <div>
-          <h2 className="text-base font-bold text-zinc-900">
+          <h2 className="text-base font-bold text-ink">
             Order Assistant (Urdu / English)
           </h2>
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-ink-muted">
             Type or speak naturally — e.g. &ldquo;do chicken biryani, ek
             spicy&rdquo;
           </p>
         </div>
         {etaMinutes !== null && (
           <span
-            className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+            className={`rounded-md px-2.5 py-1 text-xs font-semibold ${
               etaMinutes >= 35
-                ? "bg-orange-100 text-orange-800"
-                : "bg-emerald-50 text-emerald-800"
+                ? "bg-warn-soft text-warn-text"
+                : "bg-success-soft text-emerald-brand"
             }`}
           >
             ETA ~{etaMinutes} min{etaMinutes >= 35 ? " (Busy)" : ""}
@@ -97,7 +97,7 @@ export function ChatPanel() {
       <div className="flex-1 space-y-3 overflow-y-auto p-4">
         {messages.length === 0 && (
           <div className="space-y-3 py-4 text-center">
-            <p className="text-sm font-medium text-zinc-700">
+            <p className="text-sm font-medium text-ink-muted">
               Assalam-o-Alaikum! Kya order karna chahenge?
             </p>
             <div className="flex flex-wrap justify-center gap-1.5">
@@ -107,7 +107,7 @@ export function ChatPanel() {
                   type="button"
                   disabled={chatLoading}
                   onClick={() => sendChatMessage(prompt, "text")}
-                  className="rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs text-zinc-700 hover:border-amber-400 hover:bg-amber-50 hover:text-amber-900"
+                  className="rounded-md border border-border-warm bg-canvas px-3 py-1.5 text-xs text-ink-muted hover:hover:border-terracotta hover:bg-brand-soft hover:text-warn-text"
                 >
                   {prompt}
                 </button>
@@ -124,7 +124,7 @@ export function ChatPanel() {
             return (
               <div
                 key={msg.id}
-                className="mx-auto max-w-md rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-center text-xs font-medium text-emerald-900"
+                className="mx-auto max-w-md rounded-md border border-emerald-brand/30 bg-success-soft px-3.5 py-2 text-center text-xs font-medium text-emerald-brand"
               >
                 {msg.text}
               </div>
@@ -137,19 +137,19 @@ export function ChatPanel() {
               className={`flex ${isUser ? "justify-end" : "justify-start"}`}
             >
               <div
-                className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${
+                className={`max-w-[85%] rounded-md px-3.5 py-2.5 text-sm leading-relaxed ${
                   isUser
-                    ? "bg-amber-600 text-white"
+                    ? "bg-terracotta text-white"
                     : msg.handoff
                     ? "border border-blue-200 bg-blue-50 text-blue-950"
-                    : "border border-zinc-200 bg-zinc-50 text-zinc-900"
+                    : "border border-border-warm bg-canvas text-ink"
                 }`}
               >
                 {isUser && (msg.channel === "voice" || msg.interrupted) && (
                   <div className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase opacity-90">
                     {msg.channel === "voice" && <span>Voice</span>}
                     {msg.interrupted && (
-                      <span className="rounded bg-white/20 px-1.5 py-0.5">
+                      <span className="rounded bg-surface/20 px-1.5 py-0.5">
                         Barge-in
                       </span>
                     )}
@@ -157,7 +157,7 @@ export function ChatPanel() {
                 )}
                 <p className="whitespace-pre-wrap">{msg.text}</p>
                 {!isUser && msg.scheduled_for && (
-                  <p className="mt-1.5 rounded-lg bg-amber-100/80 px-2 py-1 text-xs font-medium text-amber-950">
+                  <p className="mt-1.5 rounded-md bg-warn-soft/80 px-2 py-1 text-xs font-medium text-warn-text">
                     Scheduled Pickup:{" "}
                     {new Date(msg.scheduled_for).toLocaleString()}
                   </p>
@@ -169,7 +169,7 @@ export function ChatPanel() {
 
         {chatLoading && (
           <div className="flex justify-start">
-            <div className="rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-2.5 text-xs text-zinc-500">
+            <div className="rounded-md border border-border-warm bg-canvas px-4 py-2.5 text-xs text-ink-muted">
               Dastarkhwan AI is checking menu &amp; cart...
             </div>
           </div>
@@ -179,20 +179,20 @@ export function ChatPanel() {
 
       {/* Error Bar */}
       {(chatError || confirmError) && (
-        <div className="border-t border-red-200 bg-red-50 px-4 py-2 text-xs font-medium text-red-700">
+        <div className="border-t border-danger-border bg-danger-soft px-4 py-2 text-xs font-medium text-danger">
           {chatError || confirmError}
         </div>
       )}
 
       {/* Confirmation Callout (strictly driven by needs_confirmation) */}
       {needsConfirmation && cart.items.length > 0 && (
-        <div className="border-t border-emerald-200 bg-emerald-50 px-4 py-3">
+        <div className="border-t border-emerald-brand/30 bg-success-soft px-4 py-3">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div className="text-xs text-emerald-950">
+            <div className="text-xs text-emerald-brand">
               <p className="font-bold">
                 Ready to confirm • Total Rs {cart.total.toLocaleString()}
               </p>
-              <p className="text-emerald-800">
+              <p className="text-emerald-brand">
                 {scheduledFor
                   ? `Pickup: ${new Date(scheduledFor).toLocaleString()}`
                   : etaMinutes
@@ -204,7 +204,7 @@ export function ChatPanel() {
               <button
                 type="button"
                 onClick={() => setCartOpen(true)}
-                className="rounded-xl border border-emerald-300 bg-white px-3 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-100"
+                className="rounded-md border border-emerald-brand/40 bg-surface px-3 py-2 text-xs font-semibold text-emerald-brand hover:bg-success-soft"
               >
                 Review Cart
               </button>
@@ -212,7 +212,7 @@ export function ChatPanel() {
                 type="button"
                 disabled={confirmLoading}
                 onClick={handleConfirm}
-                className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-50"
+                className="rounded-md bg-terracotta px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-terracotta-dark disabled:opacity-50"
               >
                 {confirmLoading ? "Confirming..." : "Confirm Order"}
               </button>
@@ -224,7 +224,7 @@ export function ChatPanel() {
       {/* Input + Voice Slot */}
       <form
         onSubmit={handleSubmit}
-        className="flex items-center gap-2 border-t border-zinc-200 p-3"
+        className="flex items-center gap-2 border-t border-border-warm p-3"
       >
         <VoiceButtonSlot
           sessionId={sessionId}
@@ -247,13 +247,13 @@ export function ChatPanel() {
           onChange={(e) => setInput(e.target.value)}
           disabled={chatLoading}
           placeholder="Type your order in Urdu or English..."
-          className="h-10 flex-1 rounded-xl border border-zinc-300 px-3.5 text-sm text-zinc-900 focus:border-amber-500 focus:outline-none disabled:bg-zinc-50"
+          className="h-10 flex-1 rounded-md border border-border-warm px-3.5 text-sm text-ink focus:border-terracotta focus:outline-none disabled:bg-canvas"
         />
 
         <button
           type="submit"
           disabled={chatLoading || !input.trim()}
-          className="h-10 rounded-xl bg-amber-600 px-4 text-sm font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+          className="h-10 rounded-md bg-terracotta px-4 text-sm font-semibold text-white hover:bg-terracotta-dark disabled:opacity-50"
         >
           Send
         </button>

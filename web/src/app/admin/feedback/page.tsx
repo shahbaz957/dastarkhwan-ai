@@ -70,7 +70,7 @@ export default function FeedbackFailuresPage() {
           {entries.map(([category, count]) => (
             <div
               key={category}
-              className={`rounded-xl border p-4 ${
+              className={`rounded-md border p-4 ${
                 count > 0
                   ? "border-admin-warn-border bg-admin-warn-bg/50"
                   : "border-admin-border bg-admin-surface-muted/40"

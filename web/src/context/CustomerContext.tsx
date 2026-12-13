@@ -9,6 +9,11 @@ import React, {
   useState,
 } from "react";
 import * as api from "@/lib/api";
+import {
+  readVoiceInputLang,
+  readVoiceOutputLang,
+  toApiSpeechLang,
+} from "@/features/voice/languagePrefs";
 import type {
   Cart,
   ChatMessage,
@@ -50,6 +55,7 @@ interface CustomerContextValue {
   chatLoading: boolean;
   chatError: string | null;
   lastReplyText: string | null;
+  lastReplySeq: number;
 
   needsConfirmation: boolean;
   handoffActive: boolean;
@@ -119,6 +125,7 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
   const [chatLoading, setChatLoading] = useState<boolean>(false);
   const [chatError, setChatError] = useState<string | null>(null);
   const [lastReplyText, setLastReplyText] = useState<string | null>(null);
+  const [lastReplySeq, setLastReplySeq] = useState<number>(0);
 
   const [needsConfirmation, setNeedsConfirmation] = useState<boolean>(false);
   const [handoffActive, setHandoffActive] = useState<boolean>(false);
@@ -326,6 +333,8 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
           message: trimmed,
           channel,
           ...(opts?.interrupted ? { interrupted: true } : {}),
+          input_language: toApiSpeechLang(readVoiceInputLang()),
+          reply_language: toApiSpeechLang(readVoiceOutputLang()),
         });
 
         if (res.session_id && res.session_id !== sid) {
@@ -359,6 +368,7 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
         }
 
         setLastReplyText(res.reply_text);
+        setLastReplySeq((n) => n + 1);
 
         const botMsg: ChatMessage = {
           id: `a_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -456,6 +466,7 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
           }.`;
 
       setLastReplyText(confirmText);
+      setLastReplySeq((n) => n + 1);
       setMessages((prev) => [
         ...prev,
         {
@@ -507,6 +518,7 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
       chatLoading,
       chatError,
       lastReplyText,
+      lastReplySeq,
       needsConfirmation,
       handoffActive,
       handoffReason,
@@ -544,6 +556,7 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
       chatLoading,
       chatError,
       lastReplyText,
+      lastReplySeq,
       needsConfirmation,
       handoffActive,
       handoffReason,

@@ -115,9 +115,9 @@ export function OrderStatusCard({ tracked }: { tracked: TrackedOrder }) {
 
   if (loading && !order) {
     return (
-      <div className="rounded-3xl border border-[#EAE2D6] bg-white p-6">
-        <div className="h-5 w-44 animate-pulse rounded bg-[#EAE2D6]" />
-        <div className="mt-4 h-24 animate-pulse rounded-2xl bg-[#F6F2EB]" />
+      <div className="rounded-md border border-border-warm bg-white p-6">
+        <div className="h-5 w-44 animate-pulse rounded bg-border-warm" />
+        <div className="mt-4 h-24 animate-pulse rounded-md bg-surface-soft" />
       </div>
     );
   }
@@ -126,16 +126,16 @@ export function OrderStatusCard({ tracked }: { tracked: TrackedOrder }) {
     <article className="space-y-4">
       {/* Top Status & ETA Banner */}
       <div
-        className={`rounded-3xl border p-6 shadow-sm ${
+        className={`rounded-md border p-6 shadow-sm ${
           isReady
-            ? "border-[#0F5132] bg-white ring-2 ring-[#0F5132]/15"
+            ? "border-emerald-brand bg-white ring-2 ring-emerald-brand/15"
             : isCancelled
-            ? "border-[#F3D1D1] bg-[#FDF2F2]"
-            : "border-[#EAE2D6] bg-white"
+            ? "border-danger-border bg-danger-soft"
+            : "border-border-warm bg-white"
         }`}
       >
         {isReady && (
-          <div className="mb-4 rounded-2xl bg-[#0F5132] px-4 py-3 text-sm font-semibold text-white">
+          <div className="mb-4 rounded-md bg-emerald-brand px-4 py-3 text-sm font-semibold text-white">
             {isPickup
               ? "Ready for Pickup! Show your pickup code at the counter."
               : "Your order is Ready!"}
@@ -143,7 +143,7 @@ export function OrderStatusCard({ tracked }: { tracked: TrackedOrder }) {
         )}
 
         {isPickupNear && (
-          <div className="mb-4 rounded-2xl border border-[#F5D0A9] bg-[#FFF8EF] px-4 py-2.5 text-xs font-semibold text-[#9A3412]">
+          <div className="mb-4 rounded-md border border-warn-border bg-warn-soft px-4 py-2.5 text-xs font-semibold text-terracotta-dark">
             Reminder: Scheduled pickup (
             {new Date(scheduled!).toLocaleTimeString([], {
               hour: "2-digit",
@@ -155,39 +155,39 @@ export function OrderStatusCard({ tracked }: { tracked: TrackedOrder }) {
 
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1.5">
-            <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#6B6258]">
+            <p className="font-mono text-xs font-semibold uppercase tracking-wider text-ink-muted">
               Order {tracked.order_id}
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <span
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${
+                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-bold ${
                   isCancelled
-                    ? "bg-white text-[#B91C1C]"
-                    : "bg-[#EDF7F0] text-[#0F5132]"
+                    ? "bg-white text-danger"
+                    : "bg-success-soft text-emerald-brand"
                 }`}
               >
                 <span
-                  className={`h-2 w-2 rounded-full ${
-                    isCancelled ? "bg-[#B91C1C]" : "bg-[#0F5132]"
+                  className={`h-2 w-2 rounded-md ${
+                    isCancelled ? "bg-danger" : "bg-emerald-brand"
                   }`}
                 />
                 {fmt(status)}
               </span>
 
               {isPickup && (
-                <span className="rounded-full bg-[#FAF2EA] px-3 py-1 text-xs font-semibold text-[#C2410C]">
+                <span className="rounded-md bg-brand-soft px-3 py-1 text-xs font-semibold text-terracotta">
                   Advance Pickup
                 </span>
               )}
 
               {updatedAt && !TERMINAL.has(status) && (
-                <span className="text-xs font-medium text-[#0F5132]">
+                <span className="text-xs font-medium text-emerald-brand">
                   Live polling (3s) · {updatedAt}
                 </span>
               )}
             </div>
 
-            <p className="text-xs text-[#6B6258]">
+            <p className="text-xs text-ink-muted">
               {isCancelled
                 ? "Your cancellation is confirmed. No payment was taken."
                 : scheduled
@@ -197,11 +197,11 @@ export function OrderStatusCard({ tracked }: { tracked: TrackedOrder }) {
           </div>
 
           {eta !== null && !isReady && !isCancelled && (
-            <div className="min-w-44 rounded-2xl bg-[#F6F2EB] px-6 py-4 text-center">
-              <span className="block text-[10px] font-bold tracking-wider uppercase text-[#6B6258]">
+            <div className="min-w-44 rounded-md bg-surface-soft px-6 py-4 text-center">
+              <span className="block text-[10px] font-bold tracking-wider uppercase text-ink-muted">
                 {eta >= 35 ? "Busy Kitchen · Est. ETA" : "Est. ETA"}
               </span>
-              <span className="mt-0.5 block text-2xl font-extrabold text-[#0F5132]">
+              <span className="mt-0.5 block text-2xl font-extrabold text-emerald-brand">
                 ~{eta} mins
               </span>
             </div>
@@ -211,8 +211,8 @@ export function OrderStatusCard({ tracked }: { tracked: TrackedOrder }) {
 
       {/* 5-Step Progress Card */}
       {!isCancelled && (
-        <div className="rounded-3xl border border-[#EAE2D6] bg-white p-6 shadow-sm">
-          <h3 className="font-serif text-lg font-bold text-[#1C1917]">
+        <div className="rounded-md border border-border-warm bg-white p-6 shadow-sm">
+          <h3 className="font-sans text-lg font-bold text-ink">
             The good stuff is happening
           </h3>
 
@@ -227,15 +227,15 @@ export function OrderStatusCard({ tracked }: { tracked: TrackedOrder }) {
                         i === 0
                           ? "bg-transparent"
                           : reached
-                          ? "bg-[#0F5132]"
-                          : "bg-[#EAE2D6]"
+                          ? "bg-emerald-brand"
+                          : "bg-border-warm"
                       }`}
                     />
                     <div
-                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-xs font-bold ${
                         reached
-                          ? "bg-[#0F5132] text-white"
-                          : "bg-[#F6F2EB] text-[#8C8277]"
+                          ? "bg-emerald-brand text-white"
+                          : "bg-surface-soft text-ink-faint"
                       }`}
                     >
                       {reached ? "✓" : `0${i + 1}`}
@@ -245,14 +245,14 @@ export function OrderStatusCard({ tracked }: { tracked: TrackedOrder }) {
                         i === steps.length - 1
                           ? "bg-transparent"
                           : stepIdx > i
-                          ? "bg-[#0F5132]"
-                          : "bg-[#EAE2D6]"
+                          ? "bg-emerald-brand"
+                          : "bg-border-warm"
                       }`}
                     />
                   </div>
                   <p
                     className={`mt-2 text-center text-[11px] font-semibold ${
-                      reached ? "text-[#0F5132]" : "text-[#8C8277]"
+                      reached ? "text-emerald-brand" : "text-ink-faint"
                     }`}
                   >
                     {fmt(step)}
@@ -265,7 +265,7 @@ export function OrderStatusCard({ tracked }: { tracked: TrackedOrder }) {
       )}
 
       {error && (
-        <div className="flex items-center justify-between rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
+        <div className="flex items-center justify-between rounded-md border border-danger-border bg-danger-soft px-4 py-3 text-xs text-danger">
           <span>{error}</span>
           <button
             type="button"
@@ -279,91 +279,91 @@ export function OrderStatusCard({ tracked }: { tracked: TrackedOrder }) {
 
       {/* Receipt Card */}
       {order && order.items?.length > 0 && (
-        <div className="rounded-3xl border border-[#EAE2D6] bg-white p-6 shadow-sm">
-          <div className="flex items-center justify-between border-b border-[#EAE2D6] pb-3">
-            <h3 className="font-serif text-xl font-bold text-[#1C1917]">
+        <div className="rounded-md border border-border-warm bg-white p-6 shadow-sm">
+          <div className="flex items-center justify-between border-b border-border-warm pb-3">
+            <h3 className="font-sans text-xl font-bold text-ink">
               Your receipt
             </h3>
-            <span className="rounded-full bg-[#FAF2EA] px-3 py-1 text-[10px] font-bold tracking-wider uppercase text-[#C2410C]">
+            <span className="rounded-md bg-brand-soft px-3 py-1 text-[10px] font-bold tracking-wider uppercase text-terracotta">
               {isPickup ? "Advance Pickup" : "Pickup · Today"}
             </span>
           </div>
 
-          <div className="divide-y divide-[#EAE2D6]">
+          <div className="divide-y divide-border-warm">
             {order.items.map((item, idx) => (
               <div
                 key={`${item.item_id}-${idx}`}
                 className="flex justify-between py-3 text-sm"
               >
                 <div>
-                  <span className="font-medium text-[#1C1917]">
+                  <span className="font-medium text-ink">
                     {item.qty} &times; {item.name}
                   </span>
                   {item.person_label && (
-                    <span className="ml-2 rounded-full bg-[#FAF2EA] px-2 py-0.5 text-[10px] font-semibold text-[#C2410C]">
+                    <span className="ml-2 rounded-md bg-brand-soft px-2 py-0.5 text-[10px] font-semibold text-terracotta">
                       {item.person_label}
                     </span>
                   )}
                   {Object.keys(item.selections || {}).length > 0 && (
-                    <p className="mt-0.5 text-xs text-[#6B6258]">
+                    <p className="mt-0.5 text-xs text-ink-muted">
                       {Object.entries(item.selections)
                         .map(([k, v]) => `${k}: ${resolveName(v)}`)
                         .join(" · ")}
                     </p>
                   )}
                 </div>
-                <span className="font-semibold tabular-nums text-[#1C1917]">
+                <span className="font-semibold tabular-nums text-ink">
                   Rs {item.line_total.toLocaleString()}
                 </span>
               </div>
             ))}
           </div>
 
-          <div className="space-y-1.5 border-t border-[#EAE2D6] pt-3 text-sm">
-            <div className="flex justify-between text-[#6B6258]">
+          <div className="space-y-1.5 border-t border-border-warm pt-3 text-sm">
+            <div className="flex justify-between text-ink-muted">
               <span>Subtotal</span>
               <span className="tabular-nums">
                 Rs {order.subtotal.toLocaleString()}
               </span>
             </div>
-            <div className="flex justify-between text-[#6B6258]">
+            <div className="flex justify-between text-ink-muted">
               <span>Tax</span>
               <span className="tabular-nums">
                 Rs {order.tax.toLocaleString()}
               </span>
             </div>
             <div className="flex items-baseline justify-between pt-2">
-              <span className="text-base font-bold text-[#1C1917]">Total</span>
-              <span className="text-xl font-extrabold tabular-nums text-[#C2410C]">
+              <span className="text-base font-bold text-ink">Total</span>
+              <span className="text-xl font-extrabold tabular-nums text-terracotta">
                 Rs {order.total.toLocaleString()}
               </span>
             </div>
           </div>
 
           {pickupCode && (
-            <div className="mt-5 flex items-center justify-between rounded-2xl bg-[#F6F2EB] px-5 py-3.5">
-              <span className="text-[11px] font-bold tracking-widest uppercase text-[#6B6258]">
+            <div className="mt-5 flex items-center justify-between rounded-md bg-surface-soft px-5 py-3.5">
+              <span className="text-[11px] font-bold tracking-widest uppercase text-ink-muted">
                 Pickup Code
               </span>
-              <span className="font-mono text-lg font-extrabold tracking-widest text-[#C2410C]">
+              <span className="font-mono text-lg font-extrabold tracking-widest text-terracotta">
                 {pickupCode}
               </span>
             </div>
           )}
 
           {actionError && (
-            <p className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-xs text-red-700">
+            <p className="mt-3 rounded-md bg-danger-soft px-3 py-2 text-xs text-danger">
               {actionError}
             </p>
           )}
 
           {(order.can_cancel || order.can_change) && !isCancelled && (
-            <div className="mt-5 flex flex-wrap gap-2.5 border-t border-[#EAE2D6] pt-4">
+            <div className="mt-5 flex flex-wrap gap-2.5 border-t border-border-warm pt-4">
               {order.can_change && (
                 <button
                   type="button"
                   onClick={() => router.push("/chat")}
-                  className="rounded-full border border-[#EAE2D6] bg-white px-4 py-2 text-xs font-semibold text-[#1C1917] hover:bg-[#FAF7F2]"
+                  className="rounded-md border border-border-warm bg-white px-4 py-2 text-xs font-semibold text-ink hover:bg-canvas"
                 >
                   Change via Chat
                 </button>
@@ -373,7 +373,7 @@ export function OrderStatusCard({ tracked }: { tracked: TrackedOrder }) {
                   type="button"
                   disabled={cancelling}
                   onClick={handleCancel}
-                  className="rounded-full border border-[#F3D1D1] bg-[#FDF2F2] px-4 py-2 text-xs font-semibold text-[#B91C1C] hover:bg-red-100 disabled:opacity-50"
+                  className="rounded-md border border-danger-border bg-danger-soft px-4 py-2 text-xs font-semibold text-danger hover:bg-danger-soft disabled:opacity-50"
                 >
                   {cancelling ? "Cancelling..." : "Cancel Order"}
                 </button>
@@ -382,7 +382,7 @@ export function OrderStatusCard({ tracked }: { tracked: TrackedOrder }) {
           )}
 
           {(isReady || status === "picked_up" || status === "completed") && (
-            <div className="mt-5 border-t border-[#EAE2D6] pt-5">
+            <div className="mt-5 border-t border-border-warm pt-5">
               <FeedbackForm
                 orderId={tracked.order_id}
                 alreadySubmitted={tracked.feedback_submitted}

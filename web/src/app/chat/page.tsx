@@ -5,6 +5,16 @@ import Link from "next/link";
 import * as api from "@/lib/api";
 import { useCustomer } from "@/context/CustomerContext";
 import { VoiceButtonSlot } from "@/components/VoiceButtonSlot";
+import {
+  readVoiceInputLang,
+  readVoiceOutputLang,
+  VOICE_INPUT_LANG_KEY,
+  VOICE_INPUT_OPTIONS,
+  VOICE_OUTPUT_LANG_KEY,
+  VOICE_OUTPUT_OPTIONS,
+  type VoiceInputLang,
+  type VoiceOutputLang,
+} from "@/features/voice/languagePrefs";
 
 export default function ChatPage() {
   const {
@@ -13,6 +23,7 @@ export default function ChatPage() {
     chatLoading,
     chatError,
     lastReplyText,
+    lastReplySeq,
     sendChatMessage,
     handoffActive,
     handoffReason,
@@ -25,6 +36,13 @@ export default function ChatPage() {
 
   const [input, setInput] = useState("");
   const [speaking, setSpeaking] = useState(false);
+  const [voiceInputLang, setVoiceInputLang] = useState<VoiceInputLang>("ur-PK");
+  const [voiceOutputLang, setVoiceOutputLang] = useState<VoiceOutputLang>("ur-PK");
+
+  useEffect(() => {
+    setVoiceInputLang(readVoiceInputLang());
+    setVoiceOutputLang(readVoiceOutputLang());
+  }, []);
   const [voiceRatingNotice, setVoiceRatingNotice] = useState<string | null>(
     null
   );
@@ -34,16 +52,6 @@ export default function ChatPage() {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, chatLoading]);
-
-  useEffect(() => {
-    if (!lastReplyText) return;
-    const lastUser = [...messages].reverse().find((m) => m.role === "user");
-    if (lastUser?.channel !== "voice") return;
-
-    setSpeaking(true);
-    const timer = setTimeout(() => setSpeaking(false), 2500);
-    return () => clearTimeout(timer);
-  }, [lastReplyText, messages]);
 
   const handleVoiceRating = async (rating: number, tags: string[] = []) => {
     const targetOrder = trackedOrders[0];
@@ -122,10 +130,10 @@ export default function ChatPage() {
   const totalQty = cart.items.reduce((sum, i) => sum + i.qty, 0);
 
   const stateDot = chatLoading
-    ? "bg-[#D97706] animate-pulse"
+    ? "bg-terracotta animate-pulse"
     : speaking
-    ? "bg-[#C2410C] animate-pulse"
-    : "bg-[#0F5132]";
+    ? "bg-terracotta animate-pulse"
+    : "bg-emerald-brand";
 
   const stateLabel = chatLoading
     ? "Thinking..."
@@ -136,11 +144,11 @@ export default function ChatPage() {
   return (
     <div className="mx-auto grid max-w-6xl grid-cols-1 gap-6 lg:grid-cols-12">
       {/* Main Chat Panel */}
-      <div className="flex h-[74vh] flex-col overflow-hidden rounded-3xl border border-[#EAE2D6] bg-white shadow-sm sm:h-[78vh] lg:col-span-8">
+      <div className="flex h-[74vh] flex-col overflow-hidden rounded-md border border-border-warm bg-surface shadow-sm sm:h-[78vh] lg:col-span-8">
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EAE2D6] px-5 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-warm px-5 py-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#FAF2EA] text-[#C2410C]">
+            <div className="flex h-10 w-10 items-center justify-center rounded-md bg-brand-soft text-terracotta">
               <svg
                 className="h-5 w-5"
                 fill="none"
@@ -156,23 +164,59 @@ export default function ChatPage() {
               </svg>
             </div>
             <div>
-              <h1 className="text-sm font-bold text-[#1C1917] sm:text-base">
+              <h1 className="text-sm font-bold text-ink sm:text-base">
                 Dastarkhwan AI
               </h1>
-              <p className="text-xs text-[#6B6258]">
+              <p className="text-xs text-ink-muted">
                 Your table-side ordering companion (English, Roman Urdu &amp;
                 اردو)
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#EAE2D6] bg-[#FAF7F2] px-3 py-1 text-xs font-semibold text-[#1C1917]">
-              <span className={`h-2 w-2 rounded-full ${stateDot}`} />
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <label className="flex items-center gap-1.5 text-[11px] font-medium text-ink-muted">
+              I speak
+              <select
+                value={voiceInputLang}
+                onChange={(e) => {
+                  const v = e.target.value as VoiceInputLang;
+                  setVoiceInputLang(v);
+                  localStorage.setItem(VOICE_INPUT_LANG_KEY, v);
+                }}
+                className="h-8 rounded-md border border-border-warm bg-canvas px-2 text-xs font-semibold text-ink"
+              >
+                {VOICE_INPUT_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-center gap-1.5 text-[11px] font-medium text-ink-muted">
+              Agent replies
+              <select
+                value={voiceOutputLang}
+                onChange={(e) => {
+                  const v = e.target.value as VoiceOutputLang;
+                  setVoiceOutputLang(v);
+                  localStorage.setItem(VOICE_OUTPUT_LANG_KEY, v);
+                }}
+                className="h-8 rounded-md border border-border-warm bg-canvas px-2 text-xs font-semibold text-ink"
+              >
+                {VOICE_OUTPUT_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-border-warm bg-canvas px-3 py-1 text-xs font-semibold text-ink">
+              <span className={`h-2 w-2 rounded-md ${stateDot}`} />
               {stateLabel}
             </span>
             {etaMinutes && (
-              <span className="rounded-full bg-[#0F5132] px-3.5 py-1 text-xs font-semibold text-white">
+              <span className="rounded-md bg-emerald-brand px-3.5 py-1 text-xs font-semibold text-white">
                 ETA ~{etaMinutes} min
               </span>
             )}
@@ -181,7 +225,7 @@ export default function ChatPage() {
 
         {/* Staff Handoff Banner */}
         {handoffActive && (
-          <div className="flex items-center gap-2 border-b border-[#D6E6F5] bg-[#EAF3FB] px-5 py-2.5 text-xs font-medium text-[#1E4E79]">
+          <div className="flex items-center gap-2 border-b border-chat-info-border bg-chat-info-bg px-5 py-2.5 text-xs font-medium text-chat-info-text">
             <span className="font-bold">↗ Staff Handoff Active:</span>
             <span>
               {handoffReason ||
@@ -192,7 +236,7 @@ export default function ChatPage() {
 
         {/* Voice Feedback Confirmation */}
         {voiceRatingNotice && (
-          <div className="border-b border-[#CDE6D6] bg-[#EDF7F0] px-5 py-2 text-xs font-semibold text-[#0F5132]">
+          <div className="border-b border-emerald-brand/30 bg-success-soft px-5 py-2 text-xs font-semibold text-emerald-brand">
             {voiceRatingNotice}
           </div>
         )}
@@ -200,11 +244,11 @@ export default function ChatPage() {
         {/* Message List */}
         <div className="flex-1 space-y-3.5 overflow-y-auto p-5">
           {messages.length === 0 && (
-            <div className="max-w-lg rounded-2xl bg-[#F6F2EB] px-4 py-3.5 text-sm text-[#1C1917]">
+            <div className="max-w-lg rounded-md bg-surface-soft px-4 py-3.5 text-sm text-ink">
               <p className="font-medium">
                 Assalam-o-alaikum! What sounds good today?
               </p>
-              <p className="mt-1 text-xs text-[#6B6258]">
+              <p className="mt-1 text-xs text-ink-muted">
                 I can help with the menu, spice level, deals, or a pickup time
                 in English, Roman Urdu, or اردو.
               </p>
@@ -219,7 +263,7 @@ export default function ChatPage() {
               return (
                 <div
                   key={msg.id}
-                  className="rounded-2xl border border-[#CDE6D6] bg-[#EDF7F0] px-4 py-2 text-center text-xs font-semibold text-[#0F5132]"
+                  className="rounded-md border border-emerald-brand/30 bg-success-soft px-4 py-2 text-center text-xs font-semibold text-emerald-brand"
                 >
                   {msg.text}
                 </div>
@@ -234,16 +278,16 @@ export default function ChatPage() {
                 }`}
               >
                 <div
-                  className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
+                  className={`max-w-[85%] rounded-md px-4 py-3 text-sm leading-relaxed ${
                     isUser
-                      ? "bg-[#C2410C] text-white"
-                      : "bg-[#F6F2EB] text-[#1C1917]"
+                      ? "bg-terracotta text-white"
+                      : "bg-surface-soft text-ink"
                   }`}
                 >
                   <p>{msg.text}</p>
 
                   {isUser && (msg.channel === "voice" || msg.interrupted) && (
-                    <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-black/20 px-2.5 py-0.5 text-[10px] font-semibold tracking-wide uppercase text-white/95">
+                    <span className="mt-2 inline-flex items-center gap-1 rounded-md bg-black/20 px-2.5 py-0.5 text-[10px] font-semibold tracking-wide uppercase text-white/95">
                       {msg.channel === "voice" ? "VOICE" : "TEXT"}
                       {msg.interrupted ? " · BARGE-IN" : ""}
                     </span>
@@ -254,13 +298,13 @@ export default function ChatPage() {
           })}
 
           {chatLoading && (
-            <div className="inline-block rounded-2xl bg-[#F6F2EB] px-4 py-2.5 text-xs font-medium text-[#6B6258]">
+            <div className="inline-block rounded-md bg-surface-soft px-4 py-2.5 text-xs font-medium text-ink-muted">
               Thinking...
             </div>
           )}
 
           {chatError && (
-            <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-semibold text-red-700">
+            <div className="rounded-md border border-danger-border bg-danger-soft px-4 py-2.5 text-xs font-semibold text-danger">
               {chatError}
             </div>
           )}
@@ -277,7 +321,7 @@ export default function ChatPage() {
                 type="button"
                 disabled={chatLoading}
                 onClick={() => sendChatMessage(chip, "text")}
-                className="rounded-full border border-[#EAE2D6] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#C2410C] transition-colors hover:border-[#C2410C] hover:bg-[#FAF2EA] disabled:opacity-50"
+                className="rounded-md border border-border-warm bg-surface px-3.5 py-1.5 text-xs font-semibold text-terracotta transition-colors hover:border-terracotta hover:bg-brand-soft disabled:opacity-50"
               >
                 {chip}
               </button>
@@ -288,12 +332,16 @@ export default function ChatPage() {
         {/* Composer */}
         <form
           onSubmit={handleSend}
-          className="flex flex-wrap items-center gap-2 border-t border-[#EAE2D6] bg-white p-3.5 sm:flex-nowrap"
+          className="flex flex-wrap items-center gap-2 border-t border-border-warm bg-surface p-3.5 sm:flex-nowrap"
         >
           <VoiceButtonSlot
             sessionId={sessionId}
             lastReplyText={lastReplyText}
+            lastReplySeq={lastReplySeq}
+            sttLang={voiceInputLang}
+            ttsLang={voiceOutputLang}
             disabled={chatLoading}
+            onSpeakingChange={setSpeaking}
             onTranscript={(text, opts) =>
               sendChatMessage(text, "voice", opts)
             }
@@ -305,13 +353,13 @@ export default function ChatPage() {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Type in English, Roman Urdu or اردو..."
-            className="h-10 min-w-0 flex-1 rounded-full border border-[#EAE2D6] bg-[#FAF7F2] px-4 text-sm text-[#1C1917] placeholder:text-[#8C8277] focus:border-[#C2410C] focus:bg-white focus:outline-none"
+            className="h-10 min-w-0 flex-1 rounded-md border border-border-warm bg-canvas px-4 text-sm text-ink placeholder:text-ink-faint focus:border-terracotta focus:bg-surface focus:outline-none"
           />
 
           <button
             type="submit"
             disabled={chatLoading || !input.trim()}
-            className="h-10 rounded-full bg-[#1C1917] px-5 text-xs font-semibold text-white transition-colors hover:bg-[#332E2A] disabled:opacity-45"
+            className="h-10 rounded-md bg-ink px-5 text-xs font-semibold text-white transition-colors hover:bg-ink-hover disabled:opacity-45"
           >
             Send
           </button>
@@ -319,24 +367,24 @@ export default function ChatPage() {
       </div>
 
       {/* Right Sticky Live Cart Card */}
-      <aside className="flex h-fit flex-col justify-between rounded-3xl border border-[#EAE2D6] bg-white p-6 shadow-sm lg:col-span-4">
+      <aside className="flex h-fit flex-col justify-between rounded-md border border-border-warm bg-surface p-6 shadow-sm lg:col-span-4">
         <div className="space-y-4">
           <div className="flex items-start justify-between">
             <div>
-              <p className="text-[11px] font-bold tracking-wider uppercase text-[#C2410C]">
+              <p className="text-[11px] font-bold tracking-wider uppercase text-terracotta">
                 Live Cart
               </p>
-              <h2 className="mt-0.5 font-serif text-2xl font-bold text-[#1C1917]">
+              <h2 className="mt-0.5 font-sans text-2xl font-bold text-ink">
                 Your order
               </h2>
             </div>
-            <span className="rounded-full bg-[#F6F2EB] px-3 py-1 text-xs font-semibold text-[#6B6258]">
+            <span className="rounded-md bg-surface-soft px-3 py-1 text-xs font-semibold text-ink-muted">
               {totalQty} {totalQty === 1 ? "item" : "items"}
             </span>
           </div>
 
           {!previewFailed && (
-            <div className="overflow-hidden rounded-2xl border border-[#EAE2D6] bg-[#F6F2EB]">
+            <div className="overflow-hidden rounded-md border border-border-warm bg-surface-soft">
               <img
                 src="/images/karahi.jpg"
                 alt="Dastarkhwan signature dish"
@@ -347,33 +395,33 @@ export default function ChatPage() {
           )}
 
           {cart.items.length === 0 ? (
-            <p className="rounded-2xl bg-[#FAF7F2] p-4 text-xs leading-relaxed text-[#6B6258]">
+            <p className="rounded-md bg-canvas p-4 text-xs leading-relaxed text-ink-muted">
               Your cart is empty. Speak or type what you&apos;re craving and
               your items will appear here live.
             </p>
           ) : (
-            <ul className="divide-y divide-[#EAE2D6]">
+            <ul className="divide-y divide-border-warm">
               {cart.items.map((item, idx) => (
                 <li
                   key={`${item.item_id || item.name}_${idx}`}
                   className="flex items-start justify-between gap-2 py-3 text-sm"
                 >
                   <div>
-                    <p className="font-semibold text-[#1C1917]">
+                    <p className="font-semibold text-ink">
                       {item.qty} &times; {item.name}
                     </p>
                     {item.person_label && (
-                      <p className="mt-0.5 text-xs text-[#6B6258]">
+                      <p className="mt-0.5 text-xs text-ink-muted">
                         {item.person_label}
                       </p>
                     )}
                     {Object.keys(item.modifiers || {}).length > 0 && (
-                      <p className="mt-0.5 text-xs text-[#6B6258]">
+                      <p className="mt-0.5 text-xs text-ink-muted">
                         {Object.values(item.modifiers).join(" · ")}
                       </p>
                     )}
                   </div>
-                  <span className="shrink-0 font-semibold tabular-nums text-[#1C1917]">
+                  <span className="shrink-0 font-semibold tabular-nums text-ink">
                     Rs{" "}
                     {(
                       item.line_total ?? item.unit_price * item.qty
@@ -385,17 +433,17 @@ export default function ChatPage() {
           )}
         </div>
 
-        <div className="mt-5 space-y-3 border-t border-[#EAE2D6] pt-4">
+        <div className="mt-5 space-y-3 border-t border-border-warm pt-4">
           <div className="flex items-baseline justify-between">
-            <span className="text-sm text-[#6B6258]">Estimated total</span>
-            <span className="text-xl font-bold tabular-nums text-[#1C1917]">
+            <span className="text-sm text-ink-muted">Estimated total</span>
+            <span className="text-xl font-bold tabular-nums text-ink">
               Rs {cart.total.toLocaleString()}
             </span>
           </div>
 
           {etaMinutes && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EDF7F0] px-3 py-1 text-xs font-semibold text-[#0F5132]">
-              <span className="h-2 w-2 rounded-full bg-[#0F5132]" />
+            <span className="inline-flex items-center gap-1.5 rounded-md bg-success-soft px-3 py-1 text-xs font-semibold text-emerald-brand">
+              <span className="h-2 w-2 rounded-md bg-emerald-brand" />
               Ready in ~{etaMinutes} minutes
             </span>
           )}
@@ -403,23 +451,23 @@ export default function ChatPage() {
           <div className="flex items-center gap-2 pt-1">
             <Link
               href="/checkout"
-              className={`block flex-1 rounded-full py-3 text-center text-xs font-bold transition-colors ${
+              className={`block flex-1 rounded-md py-3 text-center text-xs font-bold transition-colors ${
                 cart.items.length === 0
-                  ? "pointer-events-none bg-[#EAE2D6] text-[#8C8277]"
-                  : "bg-[#C2410C] text-white hover:bg-[#9A3412]"
+                  ? "pointer-events-none bg-border-warm text-ink-faint"
+                  : "bg-terracotta text-white hover:bg-terracotta-dark"
               }`}
             >
               Confirm order &rarr;
             </Link>
             <Link
               href="/cart"
-              className="rounded-full border border-[#EAE2D6] px-4 py-3 text-xs font-semibold text-[#1C1917] hover:bg-[#FAF7F2]"
+              className="rounded-md border border-border-warm px-4 py-3 text-xs font-semibold text-ink hover:bg-canvas"
             >
               Edit
             </Link>
           </div>
 
-          <p className="text-center text-[11px] text-[#8C8277]">
+          <p className="text-center text-[11px] text-ink-faint">
             Pickup or dine-in · pay at the restaurant
           </p>
         </div>

@@ -64,6 +64,8 @@ export interface ChatRequest {
   message: string;
   channel: "text" | "voice";
   interrupted?: boolean;
+  reply_language?: "ur" | "en";
+  input_language?: "ur" | "en";
 }
 
 export interface ChatResponse {

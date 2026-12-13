@@ -47,6 +47,8 @@ class DastarkhwanAgentState(CoreAgentState, total=False):
     """
 
     channel: str
+    reply_language: str | None
+    input_language: str | None
     reply_text: str
     cart_totals: dict[str, int]
     needs_confirmation: bool
@@ -55,6 +57,8 @@ class DastarkhwanAgentState(CoreAgentState, total=False):
     handoff: bool
     interrupted: bool
     pending_item: str | None
+    pending_qty: int | None
+    llm_plan: dict[str, Any] | None
     analytics_data: dict[str, Any]
     reservation_id: str | None
     status_action: str | None
