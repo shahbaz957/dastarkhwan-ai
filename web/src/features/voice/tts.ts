@@ -34,8 +34,12 @@ function pickVoice(lang: string): SpeechSynthesisVoice | undefined {
 let activeAudio: HTMLAudioElement | null = null;
 let activeAudioUrl: string | null = null;
 let activeAbort: AbortController | null = null;
+let finishPlayback: (() => void) | null = null;
 
 function stopActiveAudio(): void {
+  const finish = finishPlayback;
+  finishPlayback = null;
+  finish?.();
   if (activeAbort) {
     activeAbort.abort();
     activeAbort = null;
@@ -65,6 +69,7 @@ function speakBrowser(text: string, lang: string): Promise<void> {
     synth.cancel();
     const chunks = splitSentences(prepareForSpeech(text, lang));
     if (chunks.length === 0) return resolve();
+    finishPlayback = resolve;
     const voice = pickVoice(lang);
     chunks.forEach((chunk, i) => {
       const u = new SpeechSynthesisUtterance(chunk);
@@ -109,6 +114,7 @@ export async function speakText(
         const audio = new Audio(url);
         activeAudio = audio;
         await new Promise<void>((resolve) => {
+          finishPlayback = resolve;
           audio.onended = () => {
             if (activeAudio === audio) stopActiveAudio();
             resolve();
