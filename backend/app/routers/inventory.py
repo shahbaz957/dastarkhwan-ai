@@ -309,28 +309,38 @@ def patch_purchase_order(
         order.items = patch["items"]
     if "status" in patch and patch["status"] is not None:
         next_status = patch["status"]
+        if next_status == order.status:
+            raise HTTPException(status_code=409, detail="Purchase order status has already been set")
         if next_status not in ("approved", "rejected", "received"):
             raise HTTPException(status_code=422, detail="Status must be approved, rejected, or received")
         if next_status == "received":
             if order.status != "approved":
                 raise HTTPException(status_code=409, detail="Only approved purchase orders can be marked received")
+            receipt_lines = []
             for line in order.items or []:
                 if not isinstance(line, dict):
-                    continue
+                    raise HTTPException(status_code=422, detail="Purchase order lines must be objects")
                 ing_id = line.get("ingredient_id")
-                qty = float(line.get("qty") or 0)
-                if ing_id and qty > 0:
-                    ing = (
-                        db.query(IngredientModel)
-                        .filter(IngredientModel.ingredient_id == ing_id)
-                        .first()
-                    )
-                    if ing:
-                        try:
-                            adjust_inventory(ing, action="in", qty=qty, db=db)
-                        except (ValueError, InsufficientStockError) as exc:
-                            db.rollback()
-                            raise HTTPException(status_code=409, detail=str(exc)) from exc
+                try:
+                    qty = float(line.get("qty"))
+                except (TypeError, ValueError):
+                    raise HTTPException(status_code=422, detail="Purchase order quantities must be positive numbers") from None
+                if not isinstance(ing_id, str) or not ing_id.strip() or qty <= 0:
+                    raise HTTPException(status_code=422, detail="Each purchase order line needs an ingredient and positive quantity")
+                ing = (
+                    db.query(IngredientModel)
+                    .filter(IngredientModel.ingredient_id == ing_id)
+                    .first()
+                )
+                if ing is None:
+                    raise HTTPException(status_code=409, detail=f"Ingredient '{ing_id}' not found")
+                receipt_lines.append((ing, qty))
+            try:
+                for ing, qty in receipt_lines:
+                    adjust_inventory(ing, action="in", qty=qty, db=db)
+            except (ValueError, InsufficientStockError) as exc:
+                db.rollback()
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
         order.status = next_status
         order.requires_admin_approval = False
     db.commit()

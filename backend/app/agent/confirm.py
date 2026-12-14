@@ -24,7 +24,7 @@ _CONFIRM_PHRASES = {
     "yes please confirm", "yes please confirm the order", "yes please", "place my order",
     "yes", "yes confirm", "yes confirm order", "yes confirm the order",
     "confirm", "confirm order", "confirm my order", "confirm the order",
-    "please confirm", "please confirm my order", "okay", "ok", "haan",
+    "confirm the order please", "please confirm", "please confirm my order", "okay", "ok", "haan",
     "haan confirm", "haan confirm kar do", "haan kar dein", "confirm kar do",
     "order confirm kar do", "order confirm kar dein", "theek hai", "sahi hai",
     "bilkul", "kar dein", "order confirm karo", "yes confirm kar do",

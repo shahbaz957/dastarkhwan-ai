@@ -8,7 +8,6 @@ import pytest
 from sqlalchemy.orm import Session
 
 from app.agent.ordering_tools import OrderingContext, build_ordering_tools, resolve_menu_item
-from app.db import SessionLocal
 from app.models import HandoffModel, MenuItemModel, OrderModel
 from app.services.confirm_order import EMPTY_CART, place_order_from_cart
 from app.services.ordering_tool_services import (
@@ -16,17 +15,6 @@ from app.services.ordering_tool_services import (
     resolve_deal_main_id,
     verify_cart_payload,
 )
-
-
-@pytest.fixture
-def db():
-    session = SessionLocal()
-    try:
-        if not session.query(MenuItemModel).filter(MenuItemModel.id == "chicken_biryani").first():
-            pytest.skip("Menu not seeded")
-        yield session
-    finally:
-        session.close()
 
 
 def _tools(ctx: OrderingContext) -> dict:

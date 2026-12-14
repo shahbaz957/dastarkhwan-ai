@@ -252,9 +252,9 @@ def patch_admin_order(
             "due_soon": {"accepted", "preparing", "cancelled", "no_show"},
             "placed": {"accepted", "preparing", "cancelled"},
             "accepted": {"preparing", "cancelled"},
-            "preparing": {"ready", "ready_for_pickup", "cancelled"},
-            "ready": {"completed", "picked_up", "no_show"},
+            "preparing": {"ready_for_pickup", "cancelled"},
             "ready_for_pickup": {"picked_up", "completed", "no_show", "cancelled"},
+            "ready": {"completed", "picked_up", "no_show"},
         }
         if patch["status"] not in allowed.get(order.status, set()):
             raise HTTPException(status_code=409, detail=f"Invalid order status transition: {order.status} -> {patch['status']}")

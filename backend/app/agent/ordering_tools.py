@@ -556,6 +556,7 @@ def build_ordering_tools(ctx: OrderingContext) -> list[StructuredTool]:
                 customer=ctx.state.get("customer"),
                 scheduled_for=ctx.state.get("scheduled_for"),
                 order_type="pickup" if ctx.state.get("scheduled_for") else "takeaway",
+                session_id=ctx.session_id,
             )
         if not result.get("ok"):
             return _dump(result)

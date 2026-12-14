@@ -1061,7 +1061,9 @@ def _route_after_clarify(state: DastarkhwanAgentState) -> str:
 
 
 def _route_after_confirm(state: DastarkhwanAgentState) -> str:
-    return "evaluate" if state.get("order_status") == "placed" and cart_as_payload(state).get("items") else "finish"
+    if state.get("order_status") == "placed" and cart_as_payload(state).get("items"):
+        return "save"
+    return "evaluate" if state.get("order_status") == "placed" else "finish"
 
 
 def _route_after_evaluate(state: DastarkhwanAgentState) -> str:

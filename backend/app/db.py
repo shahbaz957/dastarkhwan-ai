@@ -30,6 +30,30 @@ def ensure_order_schedule_schema() -> None:
             )
 
 
+def ensure_order_session_schema() -> None:
+    """Apply the additive session ownership column for customer order access."""
+    inspector = inspect(engine)
+    if "orders" not in inspector.get_table_names():
+        return
+    columns = {column["name"] for column in inspector.get_columns("orders")}
+    if "session_id" not in columns:
+        with engine.begin() as connection:
+            connection.execute(text("ALTER TABLE orders ADD COLUMN session_id VARCHAR"))
+
+
+def ensure_inventory_block_schema() -> None:
+    """Apply the additive inventory-block availability metadata column."""
+    inspector = inspect(engine)
+    if "inventory_blocks" not in inspector.get_table_names():
+        return
+    columns = {column["name"] for column in inspector.get_columns("inventory_blocks")}
+    if "prior_available" not in columns:
+        with engine.begin() as connection:
+            connection.execute(
+                text("ALTER TABLE inventory_blocks ADD COLUMN prior_available BOOLEAN NOT NULL DEFAULT TRUE")
+            )
+
+
 def get_db():
     db = SessionLocal()
     try:

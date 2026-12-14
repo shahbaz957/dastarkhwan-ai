@@ -6,16 +6,20 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from app.db import Base, get_db
-from app.main import app
-from app.models import OrderModel, SessionModel
+from app.db import get_db
+from sqlalchemy.pool import StaticPool
+from fastapi import FastAPI
+from app.routers.orders import router as orders_router
+from app.models import Base, OrderModel, SessionModel
 
 
 def test_customer_order_mutations_require_matching_session():
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False})
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     TestingSession = sessionmaker(bind=engine)
     Base.metadata.create_all(engine)
     db = TestingSession()
+    app = FastAPI()
+    app.include_router(orders_router)
     db.add_all([
         OrderModel(order_id="owned", status="placed", created_at="now", channel="web", session_id="owner"),
         OrderModel(order_id="legacy", status="placed", created_at="now", channel="web"),

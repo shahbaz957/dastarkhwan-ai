@@ -401,6 +401,7 @@ def confirm_session_order(
         customer=blob.get("customer"),
         scheduled_for=scheduled_for,
         order_type=order_type or ("pickup" if scheduled_for else "takeaway"),
+        session_id=session_id,
     )
     if not result.get("ok"):
         return {

@@ -12,20 +12,6 @@ from app.models import MenuItemModel, OrderModel
 from app.services.confirm_order import EMPTY_CART, place_order_from_cart
 
 
-@pytest.fixture
-def db():
-    session = SessionLocal()
-    try:
-        if not session.query(MenuItemModel).filter(MenuItemModel.id == "chicken_biryani").first():
-            pytest.skip("Menu not seeded")
-        yield session
-    finally:
-        session.close()
-
-
-from app.db import SessionLocal  # noqa: E402
-
-
 def test_edit_order_updates_same_id_not_duplicate(db: Session):
     cart = {
         "items": [

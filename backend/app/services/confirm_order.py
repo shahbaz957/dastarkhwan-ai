@@ -28,6 +28,7 @@ def place_order_from_cart(
     pickup_code: str | None = None,
     order_type: str = "takeaway",
     start_preparing_at: str | None = None,
+    session_id: str | None = None,
 ) -> dict[str, Any]:
     """
     Write order + line items, deduct inventory, return placement result.
@@ -50,6 +51,7 @@ def place_order_from_cart(
 
     order = OrderModel(
         order_id=order_id,
+        session_id=session_id,
         status=status,
         subtotal=int(cart.get("subtotal", 0) or 0),
         tax=int(cart.get("tax", 0) or 0),

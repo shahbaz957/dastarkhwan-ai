@@ -814,6 +814,15 @@ def check_deal_stock_readiness(db: Session, item_ids: list[str]) -> dict[str, An
                 .first()
             )
             if ing is None:
+                blockers.append(
+                    {
+                        "type": "missing_ingredient",
+                        "item_id": item.id,
+                        "item_name": item.name,
+                        "ingredient_id": recipe.ingredient_id,
+                        "message": f"Recipe ingredient '{recipe.ingredient_id}' for {item.name} does not exist.",
+                    }
+                )
                 continue
             if _is_expired(ing.expiry_date):
                 blockers.append(
@@ -1063,11 +1072,34 @@ def publish_deal(
         raise ValueError("Deal items must reference existing non-deal menu items")
     normal_price = sum(item.price for item in items)
     try:
+        proposed_normal_price = int(deal_payload.get("normal_price", normal_price))
+    except (TypeError, ValueError):
+        raise ValueError("Deal normal price must match the authoritative menu total") from None
+    if proposed_normal_price != normal_price:
+        raise ValueError("Deal normal price must match the authoritative menu total")
+    if "discount_pct" not in deal_payload and "savings" not in deal_payload:
+        raise ValueError("Deal payload must include its proposed savings or discount")
+    try:
         price = int(deal_payload.get("deal_price", deal_payload.get("price")))
     except (TypeError, ValueError):
         raise ValueError("Deal price must be a positive integer") from None
     if price <= 0 or price > normal_price:
         raise ValueError("Deal price must be positive and no greater than the authoritative menu total")
+    if "savings" in deal_payload:
+        try:
+            savings = int(deal_payload["savings"])
+        except (TypeError, ValueError):
+            raise ValueError("Deal savings must match the authoritative prices") from None
+        if savings != normal_price - price:
+            raise ValueError("Deal price does not match the proposed savings")
+    if "discount_pct" in deal_payload:
+        try:
+            discount_pct = int(deal_payload["discount_pct"])
+        except (TypeError, ValueError):
+            raise ValueError("Deal discount must match the authoritative price") from None
+        expected_price = max(1, int(round(normal_price * (1 - discount_pct / 100.0) / 10.0) * 10))
+        if not 5 <= discount_pct <= 40 or price != expected_price:
+            raise ValueError("Deal price does not match the proposed discount")
 
     slots = deal_payload.get("slots")
     if slots is not None:
@@ -1083,7 +1115,8 @@ def publish_deal(
                 raise ValueError("Deal slot quantity must be a positive integer") from None
             if qty <= 0 or any(option not in item_ids for option in slot["options"]):
                 raise ValueError("Deal slots must use listed deal items with positive quantities")
-            slot_item_ids.extend([option] * qty)
+            for option in slot["options"]:
+                slot_item_ids.extend([option] * qty)
         if sorted(slot_item_ids) != sorted(item_ids):
             raise ValueError("Deal slots must match the listed deal items and quantities")
 

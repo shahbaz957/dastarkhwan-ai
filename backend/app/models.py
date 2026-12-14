@@ -132,6 +132,7 @@ class InventoryBlockModel(Base):
     menu_item_id = Column(String, ForeignKey("menu_items.id"), nullable=False)
     ingredient_id = Column(String, ForeignKey("ingredients.ingredient_id"), nullable=False)
     reason = Column(String, nullable=False)
+    prior_available = Column(Boolean, nullable=False, default=True)
 
 # Records ingredient movements for idempotent restoration, daily usage and wastage reports.
 class InventoryTransactionModel(Base):

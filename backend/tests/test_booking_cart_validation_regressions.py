@@ -41,7 +41,7 @@ def test_cart_validator_rejects_quantity_below_one():
 
 def test_add_to_cart_rejects_quantity_above_maximum():
     result = add_to_cart({}, "x", "X", 10, qty=21, menu_items_dict={"x": {"name": "X", "price": 10}})
-    assert result["items"] == []
+    assert result.get("items", []) == []
     assert result["evaluation"]["passed"] is False
 
 

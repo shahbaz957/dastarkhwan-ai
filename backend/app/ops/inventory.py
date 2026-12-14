@@ -82,16 +82,22 @@ def _block_dishes(db: Session, ingredient: IngredientModel, reason: str) -> None
         # Preserve manual sold-out states; only mark items this service actually blocks.
         if not item.available and not any_prior_inventory_block and existing is None:
             continue
+        if existing is None:
+            prior_available = item.available
+        else:
+            prior_available = existing.prior_available
         if db.get_bind().dialect.name == "postgresql":
             stmt = pg_insert(InventoryBlockModel).values(
-                menu_item_id=item.id, ingredient_id=ingredient.ingredient_id, reason=reason
+                menu_item_id=item.id, ingredient_id=ingredient.ingredient_id,
+                reason=reason, prior_available=prior_available
             )
             db.execute(stmt.on_conflict_do_update(
                 constraint="uq_inventory_block_item_ingredient", set_={"reason": reason}
             ))
         elif existing is None:
             db.add(InventoryBlockModel(menu_item_id=item.id,
-                                       ingredient_id=ingredient.ingredient_id, reason=reason))
+                                       ingredient_id=ingredient.ingredient_id,
+                                       reason=reason, prior_available=prior_available))
             db.flush()
         else:
             existing.reason = reason
@@ -100,6 +106,15 @@ def _block_dishes(db: Session, ingredient: IngredientModel, reason: str) -> None
 
 def _unblock_dishes_for_ingredient(db: Session, ingredient: IngredientModel) -> None:
     for item in _find_menu_items_for_ingredient(db, ingredient.ingredient_id):
+        block = (
+            db.query(InventoryBlockModel)
+            .filter(
+                InventoryBlockModel.menu_item_id == item.id,
+                InventoryBlockModel.ingredient_id == ingredient.ingredient_id,
+            )
+            .first()
+        )
+        prior_available = block.prior_available if block is not None else True
         removed = (
             db.query(InventoryBlockModel)
             .filter(
@@ -114,7 +129,7 @@ def _unblock_dishes_for_ingredient(db: Session, ingredient: IngredientModel) -> 
             .first()
         )
         if removed and remaining is None:
-            item.available = True
+            item.available = prior_available
 
 
 def _upsert_alert(

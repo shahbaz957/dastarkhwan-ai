@@ -199,8 +199,12 @@ def build_admin_specialist_tools(db: Session, *, actor: str = "admin") -> dict[s
         ],
         "Inventory & Purchasing": [
             tool_forecast_low_stock,
+            tool_check_deal_stock_readiness,
         ],
-        "Menu & Pricing": [],
+        "Menu & Pricing": [
+            tool_track_deal_performance,
+            tool_propose_combo_deal,
+        ],
         "Analytics & QA": [
             tool_run_sales_analytics,
             tool_summarize_agent_failures,
