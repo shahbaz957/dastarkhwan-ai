@@ -5,6 +5,7 @@ psycopg[binary]
 langgraph
 langgraph-checkpoint-postgres
 langchain
+langchain-openai
 langchain-groq
 groq
 edge-tts

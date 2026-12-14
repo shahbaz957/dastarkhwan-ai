@@ -24,6 +24,13 @@ class BeginEditRequest(BaseModel):
     session_id: str
 
 
+def _require_order_owner(order_id: str, session_id: str | None, db: Session) -> OrderModel:
+    order = db.query(OrderModel).filter(OrderModel.order_id == order_id).first()
+    if order is None or not session_id or not order.session_id or order.session_id != session_id:
+        raise HTTPException(status_code=404, detail="Order not found")
+    return order
+
+
 def _failed_confirmation(state: dict[str, Any]) -> dict[str, Any]:
     evaluation = state.get("verification", state.get("evaluation")) or {
         "passed": False,
@@ -132,6 +139,7 @@ def begin_edit_order(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """Load an existing order into the chat session cart (same order id on confirm)."""
+    _require_order_owner(order_id, payload.session_id, db)
     if not ordering_agent_enabled():
         raise HTTPException(status_code=501, detail="Order edit is only supported with the tool-calling agent.")
 
@@ -151,7 +159,8 @@ def begin_edit_order(
 
 
 @router.get("/orders/{order_id}")
-def order_status(order_id: str, db: Session = Depends(get_db)) -> dict[str, Any]:
+def order_status(order_id: str, session_id: str | None = None, db: Session = Depends(get_db)) -> dict[str, Any]:
+    _require_order_owner(order_id, session_id, db)
     result, status_code = get_order_status(order_id, db)
     if status_code != 200:
         raise HTTPException(status_code=status_code, detail=result)
@@ -159,7 +168,8 @@ def order_status(order_id: str, db: Session = Depends(get_db)) -> dict[str, Any]
 
 
 @router.post("/orders/{order_id}/cancel")
-def cancel_existing_order(order_id: str, db: Session = Depends(get_db)) -> dict[str, Any]:
+def cancel_existing_order(order_id: str, session_id: str | None = None, db: Session = Depends(get_db)) -> dict[str, Any]:
+    _require_order_owner(order_id, session_id, db)
     result, status_code = cancel_order(order_id, db)
     if status_code != 200:
         raise HTTPException(status_code=status_code, detail=result)

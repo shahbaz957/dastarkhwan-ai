@@ -25,6 +25,7 @@ class OrderModel(Base):
     __tablename__ = "orders"
 
     order_id = Column(String, primary_key=True, index=True)
+    session_id = Column(String, nullable=True, index=True)
     status = Column(String, nullable=False, default="placed")
     subtotal = Column(Integer, nullable=False, default=0)
     tax = Column(Integer, nullable=False, default=0)

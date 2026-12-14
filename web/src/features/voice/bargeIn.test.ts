@@ -6,10 +6,10 @@ import {
 } from "./backendStt";
 
 test("shouldTriggerBargeIn during agent TTS", () => {
-  assert.equal(shouldTriggerBargeIn(0.04, 10, true), false);
-  assert.equal(shouldTriggerBargeIn(0.06, 2, true), false);
-  assert.equal(shouldTriggerBargeIn(0.06, 4, true), true);
-  assert.equal(shouldTriggerBargeIn(0.06, 4, false), false);
+  assert.equal(shouldTriggerBargeIn(0.05, 10, true), false);
+  assert.equal(shouldTriggerBargeIn(0.07, 3, true), false);
+  assert.equal(shouldTriggerBargeIn(0.07, 5, true), true);
+  assert.equal(shouldTriggerBargeIn(0.07, 5, false), false);
 });
 
 test("duplex keeps recorder after utterance", () => {

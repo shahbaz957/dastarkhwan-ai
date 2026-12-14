@@ -1,4 +1,5 @@
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 import re
 from sqlalchemy.orm import Session
@@ -14,49 +15,33 @@ def normalize_reservation_time(date_str: str, time_str: str) -> tuple[str, str, 
     target_date = now.date()
     d_lower = (date_str or "").strip().lower()
 
-    if "kal" in d_lower or "tomorrow" in d_lower:
+    if d_lower in {"kal", "tomorrow"}:
         target_date = now.date() + timedelta(days=1)
-    elif "parson" in d_lower:
+    elif d_lower == "parson":
         target_date = now.date() + timedelta(days=2)
-    elif "aaj" in d_lower or "today" in d_lower:
+    elif d_lower in {"aaj", "today"}:
         target_date = now.date()
     else:
-        # Try parsing YYYY-MM-DD
         try:
-            parsed_d = datetime.strptime(date_str, "%Y-%m-%d").date()
-            target_date = parsed_d
-        except Exception:
-            pass
+            target_date = date.fromisoformat(d_lower)
+        except ValueError as exc:
+            raise ValueError("Date must be YYYY-MM-DD or a supported date keyword.") from exc
 
     # Normalize time
     t_lower = (time_str or "").strip().lower()
-    hour = 20
-    minute = 0
-
-    if "8" in t_lower or "aath" in t_lower or "raat 8" in t_lower or "20:00" in t_lower:
-        if "subh" in t_lower or "morning" in t_lower:
-            hour = 8
-        else:
-        # 8 baje usually means 20:00 for dinner if unspecified or night
-            hour = 20
-    elif "9" in t_lower or "no" in t_lower:
-        hour = 21
-    elif "7" in t_lower:
-        hour = 19
-    else:
-        # Extract digits if HH:MM
-        match = re.search(r"(\d{1,2}):(\d{2})", t_lower)
-        if match:
-            hour = int(match.group(1))
-            minute = int(match.group(2))
-        else:
-            match_h = re.search(r"(\d{1,2})", t_lower)
-            if match_h:
-                h_val = int(match_h.group(1))
-                if h_val < 12 and ("raat" in t_lower or "evening" in t_lower or "shaam" in t_lower or h_val >= 6) and not ("raat" in t_lower and h_val < 6):
-                    hour = h_val + 12
-                else:
-                    hour = h_val
+    match = re.fullmatch(r"(?:(raat|shaam|evening|subh|morning)\s*)?(\d{1,2})(?::(\d{2}))?(?:\s*baje)?", t_lower)
+    if not match:
+        raise ValueError("Time must be HH:MM or a supported hour expression.")
+    period, hour_text, minute_text = match.groups()
+    hour, minute = int(hour_text), int(minute_text or 0)
+    if hour > 23 or minute > 59:
+        raise ValueError("Time is outside the valid 24-hour range.")
+    if hour < 12 and period in {"raat", "shaam", "evening"}:
+        hour += 12
+    elif period in {"subh", "morning"} and hour == 12:
+        hour = 0
+    elif hour < 12 and period is None and hour >= 6:
+        hour += 12
 
     iso_date = target_date.strftime("%Y-%m-%d")
     iso_time = f"{hour:02d}:{minute:02d}"
@@ -77,7 +62,7 @@ def book_table(name: str, phone: str, date: str, time: str, party_size: int, db:
     """
     iso_date, iso_time, starts_at, readback = normalize_reservation_time(date, time)
 
-    res_id = f"res_{int(datetime.now().timestamp())}"
+    res_id = f"res_{uuid4().hex}"
     phone_masked = phone[:4] + "-***" + phone[-4:] if len(phone) >= 8 else "0300-***0000"
 
     reservation = ReservationModel(

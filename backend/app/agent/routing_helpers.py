@@ -26,22 +26,22 @@ _AFFIRMATIVE_PHRASES = (
     r"that'?s\s+correct",
 )
 
-_AFFIRMATIVE_KEYWORDS = (
-    "haan",
-    "yes",
-    "confirm",
-    "theek hai",
-    "sahi hai",
-    "bilkul",
-    "ہاں",
-    "جی ہاں",
-    "ٹھیک ہے",
-    "صحیح ہے",
-    "بالکل",
-    "کنفرم",
-    "کر دیں",
-    "کر دو",
-    "پکا",
+# Longer natural confirmations (voice/Urdu) — not exact short phrases.
+_NATURAL_CONFIRM_PATTERNS = (
+    r"(ہاں|جی|yes|haan|ji)\s*[,،]?\s*.{0,100}(کنفرم|تصدیق|confirm).{0,60}(کر\s*دو|کر\s*دیں|کر\s*دوں|کر\s*دے|کرو|کریں)",
+    r"(ہاں|جی).{0,100}(آرڈر|ارڈر|order).{0,50}(کنفرم|confirm|تصدیق)",
+    r"(ٹھیک|صحیح|theek|sahi)\s+ہے.{0,100}(کنفرم|تصدیق|confirm|آرڈر|ارڈر|order)",
+    r"میں\s+تصدیق\s+کر",
+    r"تصدیق\s+کر",
+    r"\b(i\s+)?confirm\b.{0,40}\b(order)?\b",
+    r"\b(yes|haan|ji)\b.{0,60}\b(confirm|place)\b.{0,30}\border\b",
+)
+
+_DENY_CONFIRM = re.compile(
+    r"(don't|do\s+not|please\s+don't|not)\s+confirm|"
+    r"کنفرم\s+مت|تصدیق\s+مت|"
+    r"do\s+not\s+place",
+    re.IGNORECASE,
 )
 
 _CORRECTION_EN = re.compile(
@@ -73,25 +73,35 @@ def is_affirmative_confirmation(msg: str) -> bool:
     lowered = normalize_user_message(msg)
     if not lowered:
         return False
+    if _DENY_CONFIRM.search(raw) or _DENY_CONFIRM.search(lowered):
+        return False
     for pattern in _AFFIRMATIVE_PHRASES:
         if re.search(pattern, raw, re.IGNORECASE):
             return True
+    for pattern in _NATURAL_CONFIRM_PATTERNS:
+        if re.search(pattern, raw, re.IGNORECASE | re.DOTALL):
+            if _is_correction_signal(msg):
+                return False
+            return True
     from app.agent.confirm import is_explicit_confirmation
     return is_explicit_confirmation(msg)
+
+
+def _is_correction_signal(msg: str) -> bool:
+    lowered = normalize_user_message(msg)
+    if re.search(r"\b(nahi|nahin)\b", lowered) or "نہیں" in msg:
+        if not re.search(r"نہیں\s+بس|کچھ\s+نہیں\s+بس|nothing\s+else", msg, re.IGNORECASE):
+            return True
+    if _CORRECTION_EN.search(lowered):
+        return True
+    return any(w in lowered for w in _CORRECTION_UR)
 
 
 def is_correction_during_confirmation(msg: str) -> bool:
     """True when the user wants to edit the cart while needs_confirmation is set."""
     if is_affirmative_confirmation(msg):
         return False
-    lowered = normalize_user_message(msg)
-    # Standalone nahi / نہیں without affirmative context => correction
-    if re.search(r"\b(nahi|nahin)\b", lowered) or "نہیں" in lowered:
-        if not re.search(r"نہیں\s+بس|کچھ\s+نہیں\s+بس|nothing\s+else", lowered):
-            return True
-    if _CORRECTION_EN.search(lowered):
-        return True
-    return any(w in lowered for w in _CORRECTION_UR)
+    return _is_correction_signal(msg)
 
 
 def wants_confirm_route(*, needs_confirmation: bool, user_message: str, intent: str | None, llm_intent: str | None) -> bool:

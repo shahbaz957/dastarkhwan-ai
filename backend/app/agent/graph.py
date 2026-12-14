@@ -14,6 +14,13 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.agent.clarify import clarify_node
 from app.agent.confirm import confirm_node, is_explicit_confirmation
 from app.agent.handoff import handoff_node
+from app.agent.cancel_phrases import (
+    is_cancel_by_id as _is_cancel_by_id,
+    is_cancel_cart as _is_cancel_cart,
+    is_cancel_question as _is_cancel_question,
+    is_cart_only_cancel as _is_cart_only,
+    normalize_cancel_message as _normalize_cancel_message,
+)
 from app.agent.routing_helpers import (
     is_affirmative_confirmation,
     is_correction_during_confirmation,
@@ -892,8 +899,10 @@ def _status_node(state: DastarkhwanAgentState, db: Session) -> dict:
     order_match = re.search(r"\bord_[a-zA-Z0-9]+\b", message)
     order_id = order_match.group(0) if order_match else state.get("last_order_id") or state.get("order_id")
     if _is_cancel_question(message):
-        return {"reply_text": "Do you want to cancel the order? Say 'Cancel my order' to confirm cancellation.",
-                "needs_confirmation": bool(state.get("needs_confirmation"))}
+        return {
+            "reply_text": "Do you want to cancel your order? Say 'cancel it' or 'yes' to confirm.",
+            "needs_confirmation": bool(state.get("needs_confirmation")),
+        }
     if _is_cancel_cart(message) and _is_cart_only(message):
         return {"reply_text": "Your pending cart is already empty. No placed order was cancelled.", "needs_confirmation": False}
     explicit_cancel = _is_cancel_cart(message) or _is_cancel_by_id(message)
@@ -901,9 +910,12 @@ def _status_node(state: DastarkhwanAgentState, db: Session) -> dict:
         # A pending cart and a placed order are different. Never cancel a
         # placed order while an unrelated pending cart is being edited.
         cart = state.get("cart") or {}
-        if cart.get("items") and not state.get("order_id"):
-            return {"reply_text": "You have a pending cart. Use My Orders to cancel a previously placed order.",
-                    "needs_confirmation": bool(state.get("needs_confirmation"))}
+        has_placed = bool(state.get("last_order_id") or state.get("order_id"))
+        if cart.get("items") and not order_id and not has_placed:
+            return {
+                "reply_text": "You have a pending cart. Say 'clear cart' to empty it, or share an order ID to cancel a placed order.",
+                "needs_confirmation": bool(state.get("needs_confirmation")),
+            }
         if not order_id:
             return {"reply_text": "There is no pending cart. Please share the order ID of the placed order you want to cancel.", "needs_confirmation": False}
         result, status_code = cancel_order(order_id, db)
@@ -918,8 +930,10 @@ def _status_node(state: DastarkhwanAgentState, db: Session) -> dict:
         return {"reply_text": result.get("error", "I could not cancel that order."), "needs_confirmation": False}
     # A model classification alone must not authorize cancellation.
     if state.get("status_action") == "cancel":
-        return {"reply_text": "Please explicitly say 'Cancel my order' if you want to cancel it.",
-                "needs_confirmation": bool(state.get("needs_confirmation"))}
+        return {
+            "reply_text": "Say 'cancel it' or 'cancel my order' and I will cancel your last placed order.",
+            "needs_confirmation": bool(state.get("needs_confirmation")),
+        }
     if not order_id:
         return {"reply_text": "Please share your order ID so I can check or cancel it.", "needs_confirmation": False}
     result, status_code = get_order_status(order_id, db)
@@ -946,61 +960,6 @@ def _prefers_order_over_barge_in(state: DastarkhwanAgentState) -> bool:
     ) or any(w in msg for w in ("بدل", "ہٹا", "نکال", "نہیں", "رکو", "بجائے", "کم مرچ", "تیز مرچ")):
         return False
     return False
-
-
-def _normalize_cancel_message(message: str) -> str:
-    text = unicodedata.normalize("NFKC", message).lower()
-    text = "".join(ch for ch in text if not unicodedata.category(ch).startswith("M"))
-    words = re.sub(r"[^\w\s]", " ", text).split()
-    aliases = {
-        "آرڈر": "order", "ارڈر": "order", "کینسل": "cancel",
-        "کنسل": "cancel", "منسوخ": "cancel", "رد": "cancel",
-        "کر": "kar", "دو": "do", "دیں": "dein", "کرو": "karo",
-        "کریں": "karein", "میرا": "my", "پلیز": "please",
-        "کارٹ": "cart", "خالی": "clear", "کرنا": "karna",
-        "ہے": "hai", "دوں": "doon", "چاہتا": "chahta", "چاہتی": "chahti",
-        "ہوں": "hoon", "جی": "ji", "ہاں": "haan",
-    }
-    normalized = " ".join(aliases.get(word, word) for word in words)
-    return normalized.removeprefix("please ").removesuffix(" please")
-
-
-def _is_cancel_question(message: str) -> bool:
-    normalized = _normalize_cancel_message(message)
-    return normalized in {
-        "cancel kar doon", "cancel kar dun", "order cancel kar doon", "order cancel kar dun",
-        "should i cancel", "should i cancel my order", "should i cancel the order",
-        "can i cancel", "can i cancel my order", "can i cancel the order",
-    } or ("?" in message and _is_cancel_cart(message))
-
-
-def _is_cart_only(message: str) -> bool:
-    return "cart" in _normalize_cancel_message(message).split()
-
-
-def _is_cancel_by_id(message: str) -> bool:
-    return bool(re.fullmatch(r"(?:cancel(?: order)? ord_[a-z0-9]+|ord_[a-z0-9]+ cancel(?: kar (?:do|dein))?)", _normalize_cancel_message(message))) and "?" not in message
-
-
-def _is_cancel_cart(message: str) -> bool:
-    # Exact phrases only: do not infer destructive actions from negations,
-    # item-specific commands or table reservations.
-    normalized = _normalize_cancel_message(message)
-    return normalized in {
-        "cancel", "cancel order", "cancel my order", "cancel the order",
-        "cancel cart", "clear cart", "order cancel", "my order cancel",
-        "cart cancel", "cart clear", "cancel kar do", "cancel kar dein",
-        "cancel karo", "cancel karein", "order cancel kar do",
-        "order cancel kar dein", "order cancel karo", "order cancel karein",
-        "my order cancel kar do", "my order cancel kar dein",
-        "mera order cancel kar do", "mera order cancel kar dein",
-        "order radd kar do", "mera order radd kar do", "cart clear kar do",
-        "cart cancel kar do", "cart clear kar dein", "cancel karna hai",
-        "order cancel karna hai", "my order cancel karna hai",
-        "mera order cancel karna hai", "cancel karna chahta hoon",
-        "cancel karna chahti hoon", "i want to cancel", "i want to cancel my order",
-        "haan cancel kar do", "ji cancel kar do", "yes cancel my order",
-    }
 
 
 def _cancel_cart_node(state: DastarkhwanAgentState) -> dict:

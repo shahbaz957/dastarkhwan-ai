@@ -435,7 +435,21 @@ def test_revenue_booster_low_stock_block_restock_and_publish():
         deal = recheck.json()
         assert deal["ready_to_publish"] is True
 
-        # 5. Admin approves & publishes deal -> appears in public /menu!
+        # 5. Reject tampered price and slot payloads before publishing.
+        bad_price = {**deal, "deal_price": 1}
+        rejected_price = client.post(
+            "/admin/agent/execute", headers=headers,
+            json={"action_type": "publish_deal", "payload": bad_price},
+        )
+        assert rejected_price.status_code == 409
+        bad_slots = {**deal, "slots": [{"name": "items", "options": ["raita"]}]}
+        rejected_slots = client.post(
+            "/admin/agent/execute", headers=headers,
+            json={"action_type": "publish_deal", "payload": bad_slots},
+        )
+        assert rejected_slots.status_code == 409
+
+        # 6. Admin approves & publishes deal -> appears in public /menu!
         pub = client.post(
             "/admin/agent/execute",
             headers=headers,
@@ -505,6 +519,11 @@ def test_copilot_specialists_audit_undo_and_self_healing_aliases():
         assert arch.status_code == 200
         specialists = arch.json()["specialists"]
         assert len(specialists) == 5
+        callable_tools = {tool["name"] for specialist in specialists for tool in specialist["tools"]}
+        assert not callable_tools.intersection({
+            "tool_bulk_update_orders", "tool_log_stock_adjustment",
+            "tool_toggle_item_availability", "tool_update_menu_item", "tool_publish_deal",
+        })
         for sp in specialists:
             assert len(sp["tools"]) >= 2
             for t in sp["tools"]:

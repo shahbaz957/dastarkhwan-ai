@@ -36,3 +36,13 @@ def test_plain_nahi_is_correction_not_confirm():
     msg = "نہیں مجھے چکن چاہیے"
     assert not is_affirmative_confirmation(msg)
     assert is_correction_during_confirmation(msg)
+
+
+def test_natural_urdu_voice_confirm_phrases():
+    msgs = [
+        "ہاں یہ ٹھیک ہے سارا کچھ آپ ایسا کرو کہ آرڈر کو کنفرم کر دو",
+        "ہاں میں تصدیق کرتا ہوں اس آرڈر کی آپ اس کو کنفرم کر دو",
+        "جی ہاں بس آرڈر confirm kar do",
+    ]
+    for msg in msgs:
+        assert is_affirmative_confirmation(msg), msg

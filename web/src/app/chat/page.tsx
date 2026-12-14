@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import * as api from "@/lib/api";
@@ -52,6 +52,11 @@ export default function ChatPage() {
     const last = messages[messages.length - 1];
     return last?.role === "assistant" ? last.id : null;
   }, [chatLoading, messages]);
+
+  const showAgentThinking =
+    chatLoading ||
+    agentSteps.length > 0 ||
+    voiceActivityPhase !== "idle";
   const [speaking, setSpeaking] = useState(false);
   const [voiceInputLang, setVoiceInputLang] = useState<VoiceInputLang>("ur-PK");
   const [voiceOutputLang, setVoiceOutputLang] = useState<VoiceOutputLang>("ur-PK");
@@ -376,9 +381,19 @@ export default function ChatPage() {
               );
             }
 
+            const thinkingAboveThis =
+              showAgentThinking && msg.id === streamingAssistantId;
+
             return (
+              <Fragment key={msg.id}>
+                {thinkingAboveThis && (
+                  <AgentThinkingBubble
+                    steps={agentSteps}
+                    startedAt={agentTurnStartedAt}
+                    voicePhase={voiceActivityPhase}
+                  />
+                )}
               <div
-                key={msg.id}
                 className={`flex flex-col ${
                   isUser ? "items-end" : "items-start"
                 }`}
@@ -409,12 +424,11 @@ export default function ChatPage() {
                   )}
                 </div>
               </div>
+              </Fragment>
             );
           })}
 
-          {(chatLoading ||
-            agentSteps.length > 0 ||
-            voiceActivityPhase !== "idle") && (
+          {showAgentThinking && !streamingAssistantId && (
             <AgentThinkingBubble
               steps={agentSteps}
               startedAt={agentTurnStartedAt}

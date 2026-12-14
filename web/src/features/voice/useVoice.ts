@@ -8,6 +8,7 @@ import { cancelSpeech, speakText, ttsSupported } from "./tts";
 import { cancelStreamingTts, isStreamingTtsActive } from "./ttsStream";
 import { cancelSyncedChunkTts, isSyncedChunkPlaybackActive } from "./syncedChunkTts";
 import { API_BASE_URL, USE_MOCKS } from "@/lib/api";
+import { shouldSendVoiceTranscript } from "./voiceTranscript";
 
 export type VoiceState = "idle" | "listening" | "speaking";
 export type TranscriptMeta = { interrupted: boolean };
@@ -143,17 +144,17 @@ export function useVoice({
         setInterim("");
         return;
       }
+      setInterim(interimText.trim());
+      const text = finalText.trim();
       const agentSpeaking = speaking.current || agentAudioActive();
       if (
-        heard.length >= 2 &&
-        !isEcho(heard) &&
+        text.length >= 2 &&
+        !isEcho(text) &&
         agentSpeaking &&
-        (speaking.current ? Date.now() - speakStart.current > 400 : true)
+        (speaking.current ? Date.now() - speakStart.current > 500 : true)
       ) {
         bargeIn();
       }
-      setInterim(interimText.trim());
-      const text = finalText.trim();
       if (!text) {
         if (!interimText.trim() && backendRef.current === null && !micOn.current) {
           setError("I didn't catch that. Tap Voice and try again.");
@@ -162,7 +163,14 @@ export function useVoice({
       }
       if (speaking.current && isEcho(text)) return;
       if (/[\u0900-\u097F]/.test(text)) { setError("Please select Urdu or English and repeat, or type your order."); micOn.current = false; backendRef.current?.stop(); backendRef.current = null; dgRef.current?.stop(); dgRef.current = null; rec.current?.abort(); setInterim(""); refresh(); return; }
-      const meta = { interrupted: interrupted.current };
+      const wasInterrupted = interrupted.current;
+      if (!shouldSendVoiceTranscript(text, wasInterrupted)) {
+        interrupted.current = false;
+        setInterim("");
+        refresh();
+        return;
+      }
+      const meta = { interrupted: wasInterrupted };
       interrupted.current = false;
       setInterim("");
       if (!duplexRef.current) {

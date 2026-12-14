@@ -25,12 +25,13 @@ export function shouldRestartRecorderAfterSegment(
 }
 
 const SPEECH_RMS_THRESHOLD = 0.035;
-const BARGE_IN_RMS_THRESHOLD = 0.055;
-const MIN_PEAK_RMS = 0.045;
-const MIN_SPEECH_FRAMES = 3;
-const MIN_BARGE_FRAMES = 4;
-const MIN_BLOB_BYTES = 1500;
-const TTS_COOLDOWN_MS = 400;
+const BARGE_IN_RMS_THRESHOLD = 0.062;
+const MIN_PEAK_RMS = 0.048;
+const MIN_PEAK_RMS_AFTER_TTS = 0.058;
+const MIN_SPEECH_FRAMES = 4;
+const MIN_BARGE_FRAMES = 5;
+const MIN_BLOB_BYTES = 2200;
+const TTS_COOLDOWN_MS = 750;
 
 /** Exported for unit tests — detect user speech over agent TTS. */
 export function shouldTriggerBargeIn(
@@ -162,7 +163,9 @@ export async function startBackendStt({
     };
     r.onstop = () => {
       const blob = new Blob(chunks, { type: mimeType || "audio/webm" });
-      const hadSpeech = speechDetected && peakRms >= MIN_PEAK_RMS;
+      const recentlyAgentAudio = Date.now() - lastSpeakingAt < TTS_COOLDOWN_MS + 500;
+      const peakRequired = recentlyAgentAudio ? MIN_PEAK_RMS_AFTER_TTS : MIN_PEAK_RMS;
+      const hadSpeech = speechDetected && peakRms >= peakRequired;
       chunks = [];
       if (hadSpeech && !stopped) {
         onUtteranceEnd?.();

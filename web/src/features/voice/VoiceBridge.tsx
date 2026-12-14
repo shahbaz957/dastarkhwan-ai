@@ -40,6 +40,7 @@ export function VoiceBridge({
   const [draft, setDraft] = useState<{text: string; interrupted: boolean} | null>(null);
   const [sending, setSending] = useState(false);
   const pending = useRef(false);
+  const micEngagedByUser = useRef(false);
   const send = useRef(onTranscript);
   const stopMicRef = useRef<() => void>(() => {});
 
@@ -62,9 +63,11 @@ export function VoiceBridge({
     duplex,
     onTranscript: async (text, meta) => {
       if (pending.current && !meta.interrupted) return;
-      pending.current = true;
       stopMicRef.current();
-      if (review) { setDraft({text, interrupted: meta.interrupted}); return; }
+      if (review) {
+        setDraft({ text, interrupted: meta.interrupted });
+        return;
+      }
       await submit(text, meta);
     },
   });
@@ -79,7 +82,14 @@ export function VoiceBridge({
   }, [state, onSpeakingChange]);
 
   useEffect(() => {
-    if (duplex && agentVoiceBusy && state === "idle" && !pending.current && !disabled) {
+    if (
+      duplex &&
+      micEngagedByUser.current &&
+      agentVoiceBusy &&
+      state === "idle" &&
+      !pending.current &&
+      !disabled
+    ) {
       start();
     }
   }, [duplex, agentVoiceBusy, state, start, disabled]);
@@ -98,6 +108,7 @@ export function VoiceBridge({
   const resetVoice = () => {
     setDraft(null);
     pending.current = false;
+    micEngagedByUser.current = false;
     cancelStreamingTts();
     cancelSyncedChunkTts();
     cancelQueuedSpeech();
@@ -107,6 +118,7 @@ export function VoiceBridge({
 
   const handleMainButton = () => {
     if (state === "idle") {
+      micEngagedByUser.current = true;
       start();
     } else {
       resetVoice();
@@ -176,7 +188,26 @@ export function VoiceBridge({
       <label className="flex items-center gap-1 text-caption text-ink-muted"><input type="checkbox" checked={review} disabled={state !== "idle" || sending || !!draft} onChange={(e) => setReview(e.target.checked)} /> Review transcript before sending</label>
       {draft && <div className="space-y-2 rounded-md border border-border-warm bg-canvas p-2">
         <textarea aria-label="Review transcript" dir="auto" value={draft.text} onChange={(e) => setDraft({...draft, text:e.target.value})} className="w-full rounded-md border border-border-warm bg-white p-2 text-sm" />
-        <div className="flex gap-2"><button type="button" disabled={disabled || sending || !draft.text.trim()} onClick={() => void submit(draft.text, {interrupted:draft.interrupted})} className="rounded-md bg-terracotta px-3 py-1 text-xs text-white">Send</button><button type="button" onClick={() => setDraft(null)} className="text-xs text-ink-muted">Discard</button></div>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            disabled={disabled || sending || !draft.text.trim()}
+            onClick={() => void submit(draft.text, { interrupted: draft.interrupted })}
+            className="rounded-md bg-terracotta px-3 py-1 text-xs text-white disabled:opacity-50"
+          >
+            Send
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setDraft(null);
+              pending.current = false;
+            }}
+            className="text-xs text-ink-muted"
+          >
+            Discard
+          </button>
+        </div>
       </div>}
       {interim && <p className="max-w-56 text-caption italic text-ink-muted">{interim}</p>}
       {error && (

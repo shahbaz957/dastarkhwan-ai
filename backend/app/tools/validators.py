@@ -20,7 +20,9 @@ def validate_cart(cart: dict, menu_items_dict: dict) -> dict:
         item_id = item.get("item_id")
         qty = item.get("qty", 1)
 
-        if qty > 20:
+        if not isinstance(qty, int) or isinstance(qty, bool) or qty < 1:
+            errors.append(f"Quantity for {item.get('name', item_id)} must be at least 1.")
+        elif qty > 20:
             errors.append(f"Quantity for {item.get('name', item_id)} exceeds maximum limit of 20.")
 
         menu_item = menu_items_dict.get(item_id)

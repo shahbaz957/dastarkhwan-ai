@@ -195,18 +195,12 @@ def build_admin_specialist_tools(db: Session, *, actor: str = "admin") -> dict[s
     return {
         "Kitchen Ops": [
             tool_get_kitchen_load,
-            tool_bulk_update_orders,
             tool_search_orders_or_reservations,
         ],
         "Inventory & Purchasing": [
             tool_forecast_low_stock,
-            tool_draft_purchase_order,
-            tool_log_stock_adjustment,
         ],
-        "Menu & Pricing": [
-            tool_toggle_item_availability,
-            tool_update_menu_item,
-        ],
+        "Menu & Pricing": [],
         "Analytics & QA": [
             tool_run_sales_analytics,
             tool_summarize_agent_failures,
@@ -219,7 +213,6 @@ def build_admin_specialist_tools(db: Session, *, actor: str = "admin") -> dict[s
             tool_find_combo_opportunities,
             tool_check_deal_stock_readiness,
             tool_propose_combo_deal,
-            tool_publish_deal,
             tool_track_deal_performance,
         ],
     }

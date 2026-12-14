@@ -77,9 +77,12 @@ async def transcribe_audio(
     file: UploadFile = File(...),
     lang: str = Form("ur"),
 ) -> dict:
-    api_key = os.getenv("GROQ_API_KEY")
+    api_key = os.getenv("GROQ_API_KEY") or os.getenv("LLM_API_KEY")
     if not api_key:
-        raise HTTPException(status_code=503, detail="GROQ_API_KEY is not configured")
+        raise HTTPException(
+            status_code=503,
+            detail="GROQ_API_KEY is not configured (voice STT uses Groq Whisper directly)",
+        )
 
     audio_bytes = await file.read()
     if len(audio_bytes) < 600:
@@ -94,7 +97,8 @@ async def transcribe_audio(
     )
 
     try:
-        client = Groq(api_key=api_key)
+        groq_base = os.getenv("GROQ_BASE_URL")
+        client = Groq(api_key=api_key, base_url=groq_base) if groq_base else Groq(api_key=api_key)
         transcription = client.audio.transcriptions.create(
             file=(file.filename or "speech.webm", audio_bytes, file.content_type or "audio/webm"),
             model=os.getenv("GROQ_STT_MODEL", "whisper-large-v3"),

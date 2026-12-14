@@ -1052,9 +1052,40 @@ def publish_deal(
     actor: str = "admin",
     agent_name: str = "Revenue Booster",
 ) -> dict[str, Any]:
-    item_ids = list(deal_payload.get("item_ids") or [])
-    if not item_ids:
-        raise ValueError("Deal must include at least one item_id")
+    if not isinstance(deal_payload, dict):
+        raise ValueError("Deal payload must be an object")
+    item_ids = deal_payload.get("item_ids")
+    if not isinstance(item_ids, list) or not item_ids or any(not isinstance(i, str) or not i for i in item_ids):
+        raise ValueError("Deal must include at least one valid item_id")
+
+    items = [db.query(MenuItemModel).filter(MenuItemModel.id == item_id).first() for item_id in item_ids]
+    if any(item is None or item.type == "deal" for item in items):
+        raise ValueError("Deal items must reference existing non-deal menu items")
+    normal_price = sum(item.price for item in items)
+    try:
+        price = int(deal_payload.get("deal_price", deal_payload.get("price")))
+    except (TypeError, ValueError):
+        raise ValueError("Deal price must be a positive integer") from None
+    if price <= 0 or price > normal_price:
+        raise ValueError("Deal price must be positive and no greater than the authoritative menu total")
+
+    slots = deal_payload.get("slots")
+    if slots is not None:
+        if not isinstance(slots, list) or not slots:
+            raise ValueError("Deal slots must be a non-empty list")
+        slot_item_ids = []
+        for slot in slots:
+            if not isinstance(slot, dict) or not isinstance(slot.get("options"), list) or not slot["options"]:
+                raise ValueError("Each deal slot must have menu item options")
+            try:
+                qty = int(slot.get("qty", 1))
+            except (TypeError, ValueError):
+                raise ValueError("Deal slot quantity must be a positive integer") from None
+            if qty <= 0 or any(option not in item_ids for option in slot["options"]):
+                raise ValueError("Deal slots must use listed deal items with positive quantities")
+            slot_item_ids.extend([option] * qty)
+        if sorted(slot_item_ids) != sorted(item_ids):
+            raise ValueError("Deal slots must match the listed deal items and quantities")
 
     readiness = check_deal_stock_readiness(db, item_ids)
     if not readiness["ready"]:
@@ -1070,7 +1101,7 @@ def publish_deal(
     deal = MenuItemModel(
         id=deal_id,
         name=str(deal_payload.get("name") or "Combo Deal").strip(),
-        price=int(deal_payload.get("deal_price") or deal_payload.get("price") or 0),
+        price=price,
         category=str(deal_payload.get("category") or "deals"),
         available=True,
         allergens=[],

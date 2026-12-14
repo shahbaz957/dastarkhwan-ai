@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from dotenv import load_dotenv
 from fastapi import FastAPI, Depends
 
-load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
+load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"), override=True)
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -64,10 +64,13 @@ def health_check():
 
     tracing = os.getenv("LANGSMITH_TRACING", "").lower() in ("true", "1", "yes")
     has_key = bool(os.getenv("LANGSMITH_API_KEY") or os.getenv("LANGCHAIN_API_KEY"))
+    from app.agent.llm import resolve_llm_config
+
     return {
         "ok": True,
         "mock": False,
         "ordering_agent": "toolcalling" if ordering_agent_enabled() else "langgraph",
+        **resolve_llm_config(),
         "langsmith_tracing_enabled": tracing and has_key,
         "langsmith_agent_id": os.getenv("LANGSMITH_AGENT_ID") or None,
     }

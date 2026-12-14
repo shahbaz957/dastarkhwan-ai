@@ -41,10 +41,12 @@ def _system_prompt(reply_language: str) -> str:
         "If add_item returns clarify, ask the clarification question — do not guess.\n"
         "When the customer wants to change an order they already placed, call begin_order_edit first "
         "(then update_item/add_item). confirm_order must update that same order — never create a duplicate.\n"
-        "Only call confirm_order when the customer clearly confirms and the cart is non-empty.\n"
+        "Call confirm_order when the customer clearly confirms (exact phrase OR natural speech like "
+        "ہاں آرڈر کنفرم کر دو / I confirm this order) and the cart is non-empty.\n"
         "For quantity SET commands use update_item, never add_item. For unclear speech ask the customer to clarify, never invent an item.\n"
         "After confirm_order succeeds, tell them the order_id (unchanged on edits), total, and ETA.\n"
         "For long menu lists use Markdown: section headings (**Mains**), bullet lines (- item — Rs price), blank lines between sections.\n"
+        "For cancellation, call cancel_order when the customer says cancel it, yes, or similar — not only an exact phrase. "
         "Use tools for cancel/status, reservations (set_customer then book_reservation), staff handoff, "
         "scheduled pickup (set_scheduled_pickup), allergies (set_allergies), verify_cart, recover_session_cart, "
         "substitute_item, query_analytics, and report_complaint.\n"
@@ -82,37 +84,64 @@ def run_ordering_turn(
     tools_by_name = {t.name: t for t in tools}
 
     # Keep explicit multilingual cart operations out of the probabilistic router.
-    from app.agent.confirm import is_explicit_confirmation
+    from app.agent.cancel_routing import (
+        assistant_awaiting_cancel_confirm,
+        should_cancel_placed_order,
+        wants_clear_pending_cart,
+    )
+    from app.agent.routing_helpers import is_affirmative_confirmation
     from app.agent.evaluator import parse_quantity_edit, resolve_quantity_edit
-    from app.agent.graph import _is_cancel_cart, _is_cancel_question, _is_cancel_by_id, _is_cart_only
+    from app.agent.cancel_phrases import is_cancel_question as _is_cancel_question
     from app.models import MenuItemModel
     import re
 
     lang = normalize_reply_language(reply_language or "en")
     urdu = lang == "ur"
-    explicit_cancel = _is_cancel_cart(message) or _is_cancel_by_id(message)
     cancel_question = _is_cancel_question(message)
     edit = parse_quantity_edit(message)
     has_cart = bool(ctx.cart.get("items"))
+    has_placed_order = bool(
+        blob.get("last_order_id") or blob.get("order_id") or ctx.last_order_id
+    )
+    history_preview = list(blob.get("messages") or [])
+    last_assistant = next(
+        (t.get("content") for t in reversed(history_preview) if t.get("role") == "assistant"),
+        None,
+    )
+    execute_order_cancel = should_cancel_placed_order(
+        message,
+        last_assistant=last_assistant,
+        has_cart=has_cart,
+        has_placed_order=has_placed_order,
+    )
     forced_reply = None
     if cancel_question:
-        forced_reply = "کیا آپ آرڈر منسوخ کرنا چاہتے ہیں؟" if urdu else "Do you want to cancel your order? Say 'Cancel my order' to confirm."
-    elif explicit_cancel:
-        if (has_cart and not _is_cancel_by_id(message)) or _is_cart_only(message):
-            ctx.cart = dict(EMPTY_CART)
-            ctx.state.update({"needs_confirmation": False, "editing_order_id": None, "scheduled_for": None, "eta_minutes": None, "recovery_verification_pending": False, "recovered_session": False})
-            forced_reply = "آپ کا موجودہ کارٹ خالی کر دیا گیا ہے۔ کوئی نیا آرڈر نہیں دیا گیا۔" if urdu else "Your pending cart has been cancelled. No new order was placed."
-        elif has_cart:
-            forced_reply = "You have a pending cart. Cancel the placed order from My Orders instead."
+        forced_reply = "کیا آپ آرڈر منسوخ کرنا چاہتے ہیں؟" if urdu else "Do you want to cancel your order? Say 'cancel it' or 'yes' to confirm."
+    elif wants_clear_pending_cart(message, has_cart):
+        ctx.cart = dict(EMPTY_CART)
+        ctx.state.update({"needs_confirmation": False, "editing_order_id": None, "scheduled_for": None, "eta_minutes": None, "recovery_verification_pending": False, "recovered_session": False})
+        forced_reply = "آپ کا موجودہ کارٹ خالی کر دیا گیا ہے۔ کوئی نیا آرڈر نہیں دیا گیا۔" if urdu else "Your pending cart has been cancelled. No new order was placed."
+    elif execute_order_cancel:
+        match = re.search(r"\bord_[a-zA-Z0-9]+\b", message)
+        result = json.loads(tools_by_name["cancel_order"].invoke({"order_id": match.group(0) if match else None}))
+        if result.get("ok"):
+            oid = result.get("order_id") or ctx.last_order_id
+            forced_reply = f"آرڈر {oid} منسوخ ہو گیا ہے۔" if urdu else f"Order {oid} is cancelled."
         else:
-            match = re.search(r"\bord_[a-zA-Z0-9]+\b", message)
-            result = json.loads(tools_by_name["cancel_order"].invoke({"order_id": match.group(0) if match else None}))
-            if result.get("ok"):
-                oid = result.get("order_id") or ctx.last_order_id
-                forced_reply = f"آرڈر {oid} منسوخ ہو گیا ہے۔" if urdu else f"Order {oid} is cancelled."
-            else:
-                forced_reply = str(result.get("error") or "I could not cancel that order.")
-    elif has_cart and is_explicit_confirmation(message):
+            forced_reply = str(result.get("error") or "I could not cancel that order.")
+    elif (
+        has_cart
+        and is_affirmative_confirmation(message)
+        and not (
+            assistant_awaiting_cancel_confirm(last_assistant)
+            or should_cancel_placed_order(
+                message,
+                last_assistant=last_assistant,
+                has_cart=has_cart,
+                has_placed_order=has_placed_order,
+            )
+        )
+    ):
         result = json.loads(tools_by_name["confirm_order"].invoke({"confirm": True}))
         if result.get("ok"):
             oid, total, eta = result["order_id"], result.get("total", 0), result.get("eta_minutes") or 25
@@ -165,9 +194,14 @@ def run_ordering_turn(
                 call_id = call.get("id") or name
                 step("tool", f"Using {name.replace('_', ' ')}")
                 tool = tools_by_name.get(name)
-                if name == "confirm_order" and (not has_cart or not is_explicit_confirmation(message)):
+                if name == "confirm_order" and (not has_cart or not is_affirmative_confirmation(message)):
                     result = '{"ok": false, "error": "Ask for explicit confirmation before placing an order"}'
-                elif name == "cancel_order" and (not explicit_cancel or has_cart):
+                elif name == "cancel_order" and not should_cancel_placed_order(
+                    message,
+                    last_assistant=last_assistant,
+                    has_cart=has_cart,
+                    has_placed_order=has_placed_order,
+                ):
                     result = '{"ok": false, "error": "Ask for explicit cancellation or clear the pending cart first"}'
                 elif tool is None:
                     result = f'{{"ok": false, "error": "Unknown tool {name}"}}'
