@@ -30,7 +30,7 @@ def test_edit_order_updates_same_id_not_duplicate(db: Session):
         "tax": 23,
         "total": 473,
     }
-    placed = place_order_from_cart(db, cart=cart, channel="web")
+    placed = place_order_from_cart(db, cart=cart, channel="web", session_id="test_edit_sess")
     assert placed["ok"] is True
     first_id = placed["order_id"]
     count_before = db.query(OrderModel).count()

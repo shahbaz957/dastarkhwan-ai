@@ -161,7 +161,7 @@ def begin_edit_order(
 @router.get("/orders/{order_id}")
 def order_status(order_id: str, session_id: str | None = None, db: Session = Depends(get_db)) -> dict[str, Any]:
     _require_order_owner(order_id, session_id, db)
-    result, status_code = get_order_status(order_id, db)
+    result, status_code = get_order_status(order_id, db, session_id=session_id)
     if status_code != 200:
         raise HTTPException(status_code=status_code, detail=result)
     return result
@@ -170,7 +170,7 @@ def order_status(order_id: str, session_id: str | None = None, db: Session = Dep
 @router.post("/orders/{order_id}/cancel")
 def cancel_existing_order(order_id: str, session_id: str | None = None, db: Session = Depends(get_db)) -> dict[str, Any]:
     _require_order_owner(order_id, session_id, db)
-    result, status_code = cancel_order(order_id, db)
+    result, status_code = cancel_order(order_id, db, session_id=session_id)
     if status_code != 200:
         raise HTTPException(status_code=status_code, detail=result)
     return result

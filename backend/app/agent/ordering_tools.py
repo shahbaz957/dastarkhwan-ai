@@ -11,7 +11,7 @@ from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.models import MenuItemModel
+from app.models import MenuItemModel, OrderModel
 from app.agent.substitution import substitute_item
 from app.services.confirm_order import EMPTY_CART, place_order_from_cart
 from app.services.order_edit import cart_lines_from_order_items, update_order_from_cart
@@ -499,6 +499,9 @@ def build_ordering_tools(ctx: OrderingContext) -> list[StructuredTool]:
         )
         if not oid:
             return _dump({"ok": False, "error": "No order id to edit — ask for the order number."})
+        order = ctx.db.query(OrderModel).filter(OrderModel.order_id == oid).first()
+        if order is None or order.session_id != ctx.session_id:
+            return _dump({"ok": False, "error": "Order not found for this session", "order_id": oid})
         detail, status_code = get_order_status(oid, ctx.db)
         if status_code != 200:
             return _dump({"ok": False, "error": detail.get("error", "Order not found"), "order_id": oid})
@@ -547,6 +550,7 @@ def build_ordering_tools(ctx: OrderingContext) -> list[StructuredTool]:
                 order_id=editing_id,
                 cart=ctx.cart,
                 channel=ctx.channel,
+                session_id=ctx.session_id,
             )
         else:
             result = place_order_from_cart(
@@ -583,7 +587,10 @@ def build_ordering_tools(ctx: OrderingContext) -> list[StructuredTool]:
         )
         if not oid:
             return _dump({"ok": False, "error": "No order id to cancel"})
-        payload, code = cancel_order(oid, ctx.db)
+        order = ctx.db.query(OrderModel).filter(OrderModel.order_id == oid).first()
+        if order is None or order.session_id != ctx.session_id:
+            return _dump({"ok": False, "error": "Order not found for this session", "order_id": oid})
+        payload, code = cancel_order(oid, ctx.db, session_id=ctx.session_id)
         if code != 200:
             return _dump({"ok": False, **payload})
         if ctx.state.get("editing_order_id") == oid:
@@ -607,7 +614,10 @@ def build_ordering_tools(ctx: OrderingContext) -> list[StructuredTool]:
         )
         if not oid:
             return _dump({"ok": False, "error": "No order id — ask the customer for their order number."})
-        payload, code = get_order_status(oid, ctx.db)
+        order = ctx.db.query(OrderModel).filter(OrderModel.order_id == oid).first()
+        if order is None or order.session_id != ctx.session_id:
+            return _dump({"ok": False, "error": "Order not found for this session", "order_id": oid})
+        payload, code = get_order_status(oid, ctx.db, session_id=ctx.session_id)
         return _dump({"ok": code == 200, **payload})
 
     def book_reservation(

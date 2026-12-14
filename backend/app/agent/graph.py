@@ -918,7 +918,7 @@ def _status_node(state: DastarkhwanAgentState, db: Session) -> dict:
             }
         if not order_id:
             return {"reply_text": "There is no pending cart. Please share the order ID of the placed order you want to cancel.", "needs_confirmation": False}
-        result, status_code = cancel_order(order_id, db)
+        result, status_code = cancel_order(order_id, db, session_id=state.get("session_id"))
         if status_code == 200:
             return {"reply_text": f"Order {order_id} is cancelled.",
                     "cart": {"items": [], "subtotal": 0, "tax": 0, "total": 0},
@@ -936,7 +936,7 @@ def _status_node(state: DastarkhwanAgentState, db: Session) -> dict:
         }
     if not order_id:
         return {"reply_text": "Please share your order ID so I can check or cancel it.", "needs_confirmation": False}
-    result, status_code = get_order_status(order_id, db)
+    result, status_code = get_order_status(order_id, db, session_id=state.get("session_id"))
     if status_code != 200:
         return {"reply_text": result.get("error", "I could not find that order."), "needs_confirmation": False}
     return {"reply_text": f"Order {order_id} is {result['status']}." +

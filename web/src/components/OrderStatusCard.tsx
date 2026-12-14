@@ -22,7 +22,7 @@ const fmt = (s: string) =>
 
 export function OrderStatusCard({ tracked }: { tracked: TrackedOrder }) {
   const router = useRouter();
-  const { updateTrackedOrder, menu } = useCustomer();
+  const { updateTrackedOrder, menu, sessionId } = useCustomer();
 
   const [order, setOrder] = useState<OrderStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -38,7 +38,7 @@ export function OrderStatusCard({ tracked }: { tracked: TrackedOrder }) {
       return;
     }
     try {
-      const res = await api.getOrderStatus(tracked.order_id);
+      const res = await api.getOrderStatus(tracked.order_id, sessionId);
       setOrder(res);
       setError(null);
       setUpdatedAt(new Date().toLocaleTimeString());
@@ -56,6 +56,7 @@ export function OrderStatusCard({ tracked }: { tracked: TrackedOrder }) {
     }
   }, [
     tracked.order_id,
+    sessionId,
     tracked.scheduled_for,
     tracked.pickup_code,
     tracked.order_type,
@@ -94,7 +95,7 @@ export function OrderStatusCard({ tracked }: { tracked: TrackedOrder }) {
     setCancelling(true);
     setActionError(null);
     try {
-      const res = await api.cancelOrder(tracked.order_id);
+      const res = await api.cancelOrder(tracked.order_id, sessionId);
       setOrder((prev) =>
         prev
           ? {

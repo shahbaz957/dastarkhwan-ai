@@ -43,7 +43,7 @@ def begin_order_edit_session(
     save_session: Any,
 ) -> dict[str, Any]:
     """Copy a changeable order into the session cart; confirm updates that order (no new id)."""
-    detail, status_code = get_order_status(order_id, db)
+    detail, status_code = get_order_status(order_id, db, session_id=session_id)
     if status_code != 200:
         return {"ok": False, "error": detail.get("error", "Order not found"), "order_id": order_id}
     if not detail.get("can_change"):
@@ -89,10 +89,11 @@ def update_order_from_cart(
     order_id: str,
     cart: dict[str, Any],
     channel: str = "web",
+    session_id: str,
 ) -> dict[str, Any]:
-    """Replace line items on an existing order (same order_id)."""
+    """Replace line items on an existing order owned by this customer session."""
     order = db.query(OrderModel).filter(OrderModel.order_id == order_id).first()
-    if order is None:
+    if order is None or not session_id or order.session_id != session_id:
         return {"ok": False, "error": "Order not found", "order_id": order_id}
 
     if order.status not in ("placed", "accepted", "scheduled", "due_soon"):

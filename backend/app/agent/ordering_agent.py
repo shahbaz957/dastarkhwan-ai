@@ -356,6 +356,7 @@ def confirm_session_order(
             order_id=editing_id,
             cart=cart,
             channel=channel,
+            session_id=session_id,
         )
         if not result.get("ok"):
             return {

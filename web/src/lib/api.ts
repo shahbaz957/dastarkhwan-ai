@@ -457,7 +457,8 @@ export async function beginOrderEdit(
 }
 
 export async function getOrderStatus(
-  orderId: string
+  orderId: string,
+  sessionId: string
 ): Promise<OrderStatusResponse> {
   if (USE_MOCKS) {
     await delay(150);
@@ -479,11 +480,15 @@ export async function getOrderStatus(
     return res;
   }
 
-  return apiFetch<OrderStatusResponse>(`/orders/${encodeURIComponent(orderId)}`);
+  const params = new URLSearchParams({ session_id: sessionId });
+  return apiFetch<OrderStatusResponse>(
+    `/orders/${encodeURIComponent(orderId)}?${params.toString()}`
+  );
 }
 
 export async function cancelOrder(
-  orderId: string
+  orderId: string,
+  sessionId: string
 ): Promise<OrderCancelResponse> {
   if (USE_MOCKS) {
     await delay(200);
@@ -494,12 +499,10 @@ export async function cancelOrder(
     };
   }
 
+  const params = new URLSearchParams({ session_id: sessionId });
   return apiFetch<OrderCancelResponse>(
-    `/orders/${encodeURIComponent(orderId)}/cancel`,
-    {
-      method: "POST",
-      body: JSON.stringify({}),
-    }
+    `/orders/${encodeURIComponent(orderId)}/cancel?${params.toString()}`,
+    { method: "POST" }
   );
 }
 

@@ -99,6 +99,8 @@ def test_cancel_order_tool(db: Session):
         },
     )
     oid = placed["order_id"]
+    db.query(OrderModel).filter(OrderModel.order_id == oid).update({OrderModel.session_id: "test_cancel"})
+    db.commit()
     ctx = OrderingContext(
         db=db,
         session_id="test_cancel",
@@ -110,13 +112,30 @@ def test_cancel_order_tool(db: Session):
 
 
 def test_get_order_status_tool(db: Session):
-    placed = place_order_from_cart(db, cart=_simple_cart())
+    placed = place_order_from_cart(db, cart=_simple_cart(), session_id="test_status")
     oid = placed["order_id"]
     ctx = OrderingContext(db=db, session_id="test_status", state={"cart": dict(EMPTY_CART)})
     out = json.loads(_tools(ctx)["get_order_status"].invoke({"order_id": oid}))
     assert out["ok"] is True
     assert out["order_id"] == oid
     assert out["items"]
+
+
+def test_order_tools_reject_order_from_another_session(db: Session):
+    placed = place_order_from_cart(db, cart=_simple_cart(), session_id="owner_session")
+    oid = placed["order_id"]
+    ctx = OrderingContext(db=db, session_id="attacker_session", state={"cart": dict(EMPTY_CART)})
+    tools = _tools(ctx)
+
+    status = json.loads(tools["get_order_status"].invoke({"order_id": oid}))
+    cancelled = json.loads(tools["cancel_order"].invoke({"order_id": oid}))
+    edited = json.loads(tools["begin_order_edit"].invoke({"order_id": oid}))
+
+    assert status["ok"] is False
+    assert cancelled["ok"] is False
+    assert edited["ok"] is False
+    db.refresh(db.query(OrderModel).filter(OrderModel.order_id == oid).one())
+    assert db.query(OrderModel).filter(OrderModel.order_id == oid).one().status == "placed"
 
 
 def test_book_reservation_after_set_customer(db: Session):
