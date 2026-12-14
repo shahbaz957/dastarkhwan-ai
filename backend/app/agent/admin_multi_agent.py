@@ -264,8 +264,8 @@ def _route_specialist_with_llm(llm: Any, message: str) -> str:
         "- Kitchen Ops (active orders, completion time/ETA, kitchen load, order status, search orders/reservations)\n"
         "- Inventory & Purchasing (ingredient stock, low stock, expiry, purchase orders, wastage)\n"
         "- Menu & Pricing (dish availability, sold out, prices, prep time, menu edits)\n"
-        "- Analytics & QA (sales revenue, top dishes, daily briefing, failed AI chats, aliases, handoffs)\n"
-        "- Revenue Booster (creating combo deals/bundles to boost low revenue)\n\n"
+        "- Analytics & QA (sales revenue, top dishes, which existing deals are most popular/selling most, daily briefing, failed AI chats, aliases, handoffs)\n"
+        "- Revenue Booster (ONLY when asked to CREATE or PROPOSE new combo deals/bundles to boost low revenue)\n\n"
         "Reply with ONLY the exact specialist name and nothing else."
     )
     res = llm.invoke([SystemMessage(content=router_prompt), HumanMessage(content=message)])
@@ -292,9 +292,6 @@ def run_supervisor_llm(
 
     try:
         specialist_name = _route_specialist_with_llm(llm, message)
-        # Let the dedicated Revenue Booster handler build the interactive deal + stock-gate card
-        if specialist_name == "Revenue Booster":
-            return None
 
         grouped = build_admin_specialist_tools(db, actor=actor)
         tools = grouped.get(specialist_name, [])

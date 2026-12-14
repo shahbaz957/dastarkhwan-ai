@@ -126,26 +126,30 @@ def admin_agent_chat(
     tools_called: list[str] = []
     steps: list[str] = ["Supervisor: analyzing request"]
 
-    # 1. Revenue Booster & Combo Deal Generator (English + Roman Urdu triggers)
-    if any(
-        k in lower
-        for k in (
-            "revenue",
-            "deal",
-            "combo",
-            "offer",
-            "bundle",
-            "discount",
+    # 1. Revenue Booster & Combo Deal Generator (only when asking to create/boost deals or revenue is low)
+    wants_deal_creation = any(
+        verb in lower for verb in ("make", "create", "suggest", "propose", "build", "generate", "banao", "binao")
+    ) and any(noun in lower for noun in ("deal", "combo", "offer", "bundle", "discount"))
+    wants_revenue_boost = any(
+        phrase in lower
+        for phrase in (
             "sales down",
             "boost sales",
+            "boost revenue",
+            "increase revenue",
+            "revenue is down",
+            "revenue is low",
+            "revenue is not good",
             "not good",
-            "banao",
-            "binao",
             "zyada bik",
             "zyada khareed",
-            "sab se zyada",
+            "make combo",
+            "make deal",
+            "make deals",
+            "make offer",
         )
-    ):
+    )
+    if wants_deal_creation or wants_revenue_boost:
         steps.append("Routing to Revenue Booster Agent")
         diagnosis = diagnose_revenue(db)
         tools_called.append("diagnose_revenue")

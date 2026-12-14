@@ -114,7 +114,7 @@ export default function AdminLayout({
           <div>
             <div className="p-5 border-b border-admin-border flex items-center justify-between gap-3 lg:block">
               <div className="min-w-0">
-                <BrandLogo variant="logo" className="max-w-[280px]" />
+                <BrandLogo variant="navbar" />
                 <h1 className="text-lg font-bold text-admin-text mt-2">
                   Staff &amp; Kitchen
                 </h1>

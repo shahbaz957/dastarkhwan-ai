@@ -46,6 +46,9 @@ from app.routers.reservations import router as reservations_router  # noqa: E402
 
 
 def _build_test_app():
+    os.environ["ADMIN_USERNAME"] = "test_admin"
+    os.environ["ADMIN_PASSWORD"] = "test_secret_123"
+    os.environ["ADMIN_AUTH_SECRET"] = "unit_test_signing_secret_xyz"
     tmp_db = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
     tmp_db.close()
     engine = create_engine(

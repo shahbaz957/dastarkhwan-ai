@@ -50,7 +50,7 @@ function LoginForm() {
       <div className="admin-card w-full max-w-md p-6 sm:p-8 space-y-6">
         <div className="text-center space-y-2">
           <div className="flex justify-center">
-            <BrandLogo variant="logo" className="max-w-[220px]" />
+            <BrandLogo variant="navbar" />
           </div>
           <h1 className="text-2xl font-bold text-admin-text">Admin Sign In</h1>
           <p className="text-sm text-admin-text-muted">
@@ -71,6 +71,7 @@ function LoginForm() {
               type="text"
               autoComplete="username"
               required
+              suppressHydrationWarning
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder="Enter admin username"
@@ -90,6 +91,7 @@ function LoginForm() {
               type="password"
               autoComplete="current-password"
               required
+              suppressHydrationWarning
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Enter admin password"
@@ -106,6 +108,7 @@ function LoginForm() {
           <button
             type="submit"
             disabled={submitting}
+            suppressHydrationWarning
             className="admin-btn-primary w-full"
           >
             {submitting ? "Signing in..." : "Sign In to Admin Panel"}
