@@ -18,7 +18,13 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+This project uses [Montserrat](https://fonts.google.com/specimen/Montserrat) via `next/font` as the global UI typeface.
+
+## Design system
+
+- **Tokens** live in `src/app/globals.css` (`:root` CSS variables + Tailwind `@theme` mappings). Change colors, radii, and admin palette in one place.
+- **Reusable UI** is in `src/components/ui/` (`Button`, `Card`, `Badge`, `Input`, `Alert`, typography helpers, etc.). Prefer these over ad-hoc classes on customer screens.
+- **Admin helpers** use the same token file (`.admin-card`, `.admin-btn-*`, `text-admin-*` utilities) and `src/app/admin/_components/AdminUI.tsx` for page-level patterns.
 
 ## Learn More
 

@@ -2,7 +2,13 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { getRecognitionCtor, type SpeechRecognitionLike } from "./speechRecognition";
 import { DEEPGRAM_KEY, startDeepgram, type DgSession } from "./deepgramStt";
+import { startBackendStt, type BackendSttSession } from "./backendStt";
+import { cancelQueuedSpeech } from "./ttsQueue";
 import { cancelSpeech, speakText, ttsSupported } from "./tts";
+import { cancelStreamingTts, isStreamingTtsActive } from "./ttsStream";
+import { cancelSyncedChunkTts, isSyncedChunkPlaybackActive } from "./syncedChunkTts";
+import { API_BASE_URL, USE_MOCKS } from "@/lib/api";
+import { shouldSendVoiceTranscript } from "./voiceTranscript";
 
 export type VoiceState = "idle" | "listening" | "speaking";
 export type TranscriptMeta = { interrupted: boolean };
@@ -15,20 +21,34 @@ export type UseVoiceOptions = {
   sttLang?: string;
   ttsLang?: string;
 
-  engine?: "auto" | "deepgram" | "browser";
+  engine?: "auto" | "backend" | "deepgram" | "browser";
+  /** Keep mic open after each utterance so user can barge in during agent TTS */
+  duplex?: boolean;
   onFailure?: (f: VoiceFailure) => void;
 };
 
 const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
 
-export function useVoice({ onTranscript, sttLang = "ur-PK", ttsLang = "en-IN", engine = "auto", onFailure }: UseVoiceOptions) {
+const agentAudioActive = () =>
+  isStreamingTtsActive() || isSyncedChunkPlaybackActive();
+
+export function useVoice({
+  onTranscript,
+  sttLang = "ur-PK",
+  ttsLang = "ur-PK",
+  engine = "auto",
+  duplex = false,
+  onFailure,
+}: UseVoiceOptions) {
   const [state, setState] = useState<VoiceState>("idle");
   const [error, setError] = useState<string | null>(null);
   const [interim, setInterim] = useState("");
 
   const supported = useSyncExternalStore(
     () => () => {},
-    () => getRecognitionCtor() !== null,
+    () =>
+      getRecognitionCtor() !== null ||
+      (typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getUserMedia)),
     () => true,
   );
   const [failures, setFailures] = useState<VoiceFailure[]>([]);
@@ -46,12 +66,15 @@ export function useVoice({ onTranscript, sttLang = "ur-PK", ttsLang = "en-IN", e
   const cbFailure = useRef(onFailure);
   const langRef = useRef({ sttLang, ttsLang, engine });
   const dgRef = useRef<DgSession | null>(null);
+  const backendRef = useRef<BackendSttSession | null>(null);
   const startBrowserRef = useRef<() => void>(() => {});
+  const duplexRef = useRef(duplex);
 
   useEffect(() => {
     cbTranscript.current = onTranscript;
     cbFailure.current = onFailure;
     langRef.current = { sttLang, ttsLang, engine };
+    duplexRef.current = duplex;
   });
 
   const refresh = useCallback(() => {
@@ -66,6 +89,9 @@ export function useVoice({ onTranscript, sttLang = "ur-PK", ttsLang = "en-IN", e
 
   const stopSpeaking = useCallback(() => {
     speakToken.current++;
+    cancelQueuedSpeech();
+    cancelStreamingTts();
+    cancelSyncedChunkTts();
     cancelSpeech();
     speaking.current = false;
     refresh();
@@ -89,7 +115,9 @@ export function useVoice({ onTranscript, sttLang = "ur-PK", ttsLang = "en-IN", e
       speakStart.current = Date.now();
       refresh();
       try {
-        await speakText(text, langRef.current.ttsLang);
+        await speakText(text, langRef.current.ttsLang, {
+          apiBase: USE_MOCKS ? undefined : API_BASE_URL,
+        });
       } catch {
         setError("Voice playback failed. Reply is shown as text.");
       } finally {
@@ -111,19 +139,49 @@ export function useVoice({ onTranscript, sttLang = "ur-PK", ttsLang = "en-IN", e
     };
     handleResultRef.current = (finalText, interimText) => {
       const heard = (finalText || interimText).trim();
-      if (speaking.current && heard.length >= 3 && Date.now() - speakStart.current > 500 && !isEcho(heard)) {
-        bargeIn();
+      if (!micOn.current) return;
+      if (!heard) {
+        setInterim("");
+        return;
       }
       setInterim(interimText.trim());
       const text = finalText.trim();
-      if (!text) return;
+      const agentSpeaking = speaking.current || agentAudioActive();
+      if (
+        text.length >= 2 &&
+        !isEcho(text) &&
+        agentSpeaking &&
+        (speaking.current ? Date.now() - speakStart.current > 500 : true)
+      ) {
+        bargeIn();
+      }
+      if (!text) {
+        if (!interimText.trim() && backendRef.current === null && !micOn.current) {
+          setError("I didn't catch that. Tap Voice and try again.");
+        }
+        return;
+      }
       if (speaking.current && isEcho(text)) return;
-      const meta = { interrupted: interrupted.current };
+      if (/[\u0900-\u097F]/.test(text)) { setError("Please select Urdu or English and repeat, or type your order."); micOn.current = false; backendRef.current?.stop(); backendRef.current = null; dgRef.current?.stop(); dgRef.current = null; rec.current?.abort(); setInterim(""); refresh(); return; }
+      const wasInterrupted = interrupted.current;
+      if (!shouldSendVoiceTranscript(text, wasInterrupted)) {
+        interrupted.current = false;
+        setInterim("");
+        refresh();
+        return;
+      }
+      const meta = { interrupted: wasInterrupted };
       interrupted.current = false;
       setInterim("");
+      if (!duplexRef.current) {
+        micOn.current = false;
+        backendRef.current?.stop();
+        backendRef.current = null;
+      }
+      refresh();
       cbTranscript.current(text, meta);
     };
-  }, [bargeIn]);
+  }, [bargeIn, refresh]);
 
   const createRecognition = useCallback(() => {
     const Ctor = getRecognitionCtor();
@@ -227,40 +285,94 @@ export function useVoice({ onTranscript, sttLang = "ur-PK", ttsLang = "en-IN", e
     setError(null);
     micOn.current = true;
     const { engine: eng, sttLang: lang } = langRef.current;
-    const useDg = eng === "deepgram" || (eng === "auto" && DEEPGRAM_KEY !== "");
-    if (!useDg) {
-      startBrowser();
-      return;
-    }
-    refresh();
-    void startDeepgram({
-      apiKey: DEEPGRAM_KEY,
-      lang,
-      onResult: (f, i) => handleResultRef.current(f, i),
-      onError: (code, message) => {
-        dgRef.current = null;
-        logFailure("error", `deepgram:${code}`);
-        if (code === "not-allowed" || code === "audio-capture") {
+    const dgAvailable = DEEPGRAM_KEY !== "";
+    const useDg = eng === "deepgram" || (eng === "auto" && dgAvailable);
+    const useBackend =
+      eng === "backend" || (eng === "auto" && !dgAvailable && !USE_MOCKS);
+
+    const startBackend = () => {
+      refresh();
+      void startBackendStt({
+        apiBase: API_BASE_URL,
+        lang,
+        singleUtterance: !duplex,
+        isSpeaking: () =>
+          speaking.current || isStreamingTtsActive() || isSyncedChunkPlaybackActive(),
+        onSpeechStart: () => {
+          if (speaking.current || agentAudioActive()) {
+            bargeIn();
+          }
+        },
+        onUtteranceEnd: () => {
+          if (duplex) {
+            setInterim("Transcribing...");
+          } else {
+            micOn.current = false;
+          }
+          refresh();
+        },
+        onResult: (f, i) => handleResultRef.current(f, i),
+        onError: (code, message) => {
+          backendRef.current?.stop();
+          backendRef.current = null;
           micOn.current = false;
+          setInterim("");
+          logFailure("error", `backend:${code}`);
           setError(`${message} You can still type your order.`);
           refresh();
-          return;
-        }
+        },
+      }).then((session) => {
+        if (!session) return;
+        if (!micOn.current) session.stop();
+        else backendRef.current = session;
+      });
+    };
 
-        if (micOn.current) {
+    if (useDg) {
+      refresh();
+      void startDeepgram({
+        apiKey: DEEPGRAM_KEY,
+        lang,
+        onResult: (f, i) => handleResultRef.current(f, i),
+        onError: (code, message) => {
+          dgRef.current = null;
+          logFailure("error", `deepgram:${code}`);
+          if (code === "not-allowed" || code === "audio-capture") {
+            micOn.current = false;
+            setError(`${message} You can still type your order.`);
+            refresh();
+            return;
+          }
+
+          if (!micOn.current) return;
+          if (!USE_MOCKS && eng !== "deepgram") {
+            setError(`${message} Using server transcription instead.`);
+            startBackend();
+            return;
+          }
           setError(`${message} Using browser voice instead.`);
           startBrowserRef.current();
-        }
-      },
-    }).then((session) => {
-      if (!session) return;
-      if (!micOn.current) session.stop();
-      else dgRef.current = session;
-    });
-  }, [startBrowser, refresh, logFailure]);
+        },
+      }).then((session) => {
+        if (!session) return;
+        if (!micOn.current) session.stop();
+        else dgRef.current = session;
+      });
+      return;
+    }
+
+    if (useBackend) {
+      startBackend();
+      return;
+    }
+
+    startBrowser();
+  }, [startBrowser, refresh, logFailure, bargeIn]);
 
   const stop = useCallback(() => {
     micOn.current = false;
+    backendRef.current?.stop();
+    backendRef.current = null;
     dgRef.current?.stop();
     dgRef.current = null;
     rec.current?.abort();
@@ -272,6 +384,7 @@ export function useVoice({ onTranscript, sttLang = "ur-PK", ttsLang = "en-IN", e
   useEffect(
     () => () => {
       micOn.current = false;
+      backendRef.current?.stop();
       dgRef.current?.stop();
       rec.current?.abort();
       cancelSpeech();

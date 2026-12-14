@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useCustomer, type TrackedOrder } from "@/context/CustomerContext";
 import { OrderStatusCard } from "@/components/OrderStatusCard";
+import { isTrackableOrderId } from "@/lib/api";
 
 export default function OrdersPage() {
   const { trackedOrders } = useCustomer();
@@ -15,7 +16,7 @@ export default function OrdersPage() {
     ...manualOrders.filter(
       (m) => !trackedOrders.some((t) => t.order_id === m.order_id)
     ),
-  ];
+  ].filter((o) => isTrackableOrderId(o.order_id));
 
   const advancePickups = allOrders.filter(
     (o) => Boolean(o.scheduled_for) || o.order_type === "pickup"
@@ -42,7 +43,7 @@ export default function OrdersPage() {
   };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div className="w-full max-w-4xl space-y-6">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-2xl font-bold text-zinc-900">My Orders</h1>
@@ -54,11 +55,11 @@ export default function OrdersPage() {
             value={lookupId}
             onChange={(e) => setLookupId(e.target.value)}
             placeholder="Track ID (e.g. ord_1001)"
-            className="w-48 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs text-zinc-900"
+            className="w-48 rounded-md border border-zinc-300 bg-white px-3 py-2 text-xs text-zinc-900"
           />
           <button
             type="submit"
-            className="rounded-xl bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-zinc-800"
+            className="rounded-md bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-zinc-800"
           >
             Track
           </button>
@@ -66,14 +67,14 @@ export default function OrdersPage() {
       </div>
 
       {allOrders.length === 0 ? (
-        <div className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-10 text-center">
+        <div className="space-y-3 rounded-md border border-zinc-200 bg-white p-10 text-center">
           <p className="text-base font-semibold text-zinc-800">No active orders yet</p>
           <p className="text-sm text-zinc-500">
             Order from Menu &amp; Chat, or enter <code className="font-mono">ord_1001</code> above.
           </p>
           <Link
             href="/menu"
-            className="inline-block rounded-xl bg-amber-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-amber-700"
+            className="inline-block rounded-md bg-terracotta px-5 py-2.5 text-sm font-semibold text-white hover:bg-terracotta-dark"
           >
             Browse Menu &amp; Order
           </Link>
@@ -110,7 +111,7 @@ export default function OrdersPage() {
                   <div className="flex justify-end">
                     <Link
                       href={`/orders/${encodeURIComponent(o.order_id)}`}
-                      className="text-xs font-semibold text-amber-700 hover:underline"
+                      className="text-xs font-semibold text-terracotta hover:underline"
                     >
                       Open Single Order View &rarr;
                     </Link>

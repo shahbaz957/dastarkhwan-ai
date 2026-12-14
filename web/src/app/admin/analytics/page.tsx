@@ -111,9 +111,9 @@ export default function AnalyticsPage() {
                   </span>
                   <span>{dish.orders} orders</span>
                 </div>
-                <div className="h-3 rounded-full bg-admin-surface-muted overflow-hidden">
+                <div className="h-3 rounded-md bg-admin-surface-muted overflow-hidden">
                   <div
-                    className="h-full bg-admin-brand rounded-full"
+                    className="h-full bg-admin-brand rounded-md"
                     style={{ width: `${(dish.orders / maxDish) * 100}%` }}
                   />
                 </div>
@@ -133,9 +133,9 @@ export default function AnalyticsPage() {
                   <span>{h.hour}:00</span>
                   <span>{h.orders} orders</span>
                 </div>
-                <div className="h-3 rounded-full bg-admin-surface-muted overflow-hidden">
+                <div className="h-3 rounded-md bg-admin-surface-muted overflow-hidden">
                   <div
-                    className="h-full bg-admin-info-text rounded-full"
+                    className="h-full bg-admin-info-text rounded-md"
                     style={{ width: `${(h.orders / maxHour) * 100}%` }}
                   />
                 </div>
@@ -172,7 +172,7 @@ export default function AnalyticsPage() {
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             placeholder="e.g. Which dish sold most this week?"
-            className="flex-1 rounded-lg border border-admin-border bg-admin-surface px-4 py-2.5 text-base"
+            className="flex-1 rounded-md border border-admin-border bg-admin-surface px-4 py-2.5 text-base"
           />
           <button type="submit" disabled={asking} className="admin-btn-primary">
             {asking ? "Asking..." : "Ask"}
@@ -180,7 +180,7 @@ export default function AnalyticsPage() {
         </form>
 
         {answer && (
-          <div className="rounded-lg border border-admin-info-border bg-admin-info-bg p-4 space-y-2">
+          <div className="rounded-md border border-admin-info-border bg-admin-info-bg p-4 space-y-2">
             <p className="text-lg font-bold text-admin-info-text">
               {answer.answer}
             </p>

@@ -55,10 +55,10 @@ def add_to_cart(
     selections = selections or {}
     candidate = deepcopy(cart)
     candidate.pop("evaluation", None)
-    if qty <= 0:
+    if not isinstance(qty, int) or isinstance(qty, bool) or not 1 <= qty <= 20:
         candidate["evaluation"] = {
             "passed": False,
-            "errors": ["Quantity must be greater than zero."],
+            "errors": ["Quantity must be an integer between 1 and 20."],
             "warnings": [],
             "mismatches": ["invalid_quantity"],
         }
@@ -134,6 +134,14 @@ def update_cart(
         else:
             item = items[target_idx]
             if qty is not None:
+                if not isinstance(qty, int) or isinstance(qty, bool) or not 1 <= qty <= 20:
+                    candidate["evaluation"] = {
+                        "passed": False,
+                        "errors": ["Quantity must be an integer between 1 and 20."],
+                        "warnings": [],
+                        "mismatches": ["invalid_quantity"],
+                    }
+                    return candidate
                 item["qty"] = qty
             if modifiers is not None:
                 item["modifiers"] = modifiers

@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import {
+  DailyBriefing,
   getAdvancePickups,
+  getDailyBriefing,
   getDailySummary,
   getHandoffs,
   getInventoryAlerts,
@@ -23,6 +25,7 @@ type DashboardData = {
   pickups: Awaited<ReturnType<typeof getAdvancePickups>>;
   alerts: Awaited<ReturnType<typeof getInventoryAlerts>>;
   handoffs: Awaited<ReturnType<typeof getHandoffs>>;
+  briefing: DailyBriefing | null;
 };
 
 export default function AdminDashboardPage() {
@@ -33,14 +36,15 @@ export default function AdminDashboardPage() {
   const load = useCallback(async () => {
     setError(null);
     try {
-      const [summary, queue, pickups, alerts, handoffs] = await Promise.all([
+      const [summary, queue, pickups, alerts, handoffs, briefing] = await Promise.all([
         getDailySummary(),
         getKitchenQueue(),
         getAdvancePickups(),
         getInventoryAlerts(),
-        getHandoffs(),
+        getHandoffs().catch(() => []),
+        getDailyBriefing().catch(() => null),
       ]);
-      setData({ summary, queue, pickups, alerts, handoffs });
+      setData({ summary, queue, pickups, alerts, handoffs, briefing });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load dashboard");
     } finally {
@@ -63,8 +67,9 @@ export default function AdminDashboardPage() {
     (sum, o) => sum + (o.eta_minutes || 0),
     0
   );
-  const handoffWaiting =
-    data.queue.orders.filter((o) => o.handoff).length || data.handoffs.length;
+  const handoffWaiting = data.handoffs.filter(
+    (h) => ((h as { status?: string }).status || "pending") === "pending"
+  ).length;
 
   return (
     <div className="space-y-6">
@@ -72,11 +77,77 @@ export default function AdminDashboardPage() {
         title="Restaurant Dashboard"
         subtitle={`Overview for ${data.summary.date}`}
         action={
-          <Link href="/admin/kitchen" className="admin-btn-primary inline-block">
-            Open Kitchen Queue
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/admin/agent" className="admin-btn-primary inline-block">
+              Open AI Copilot
+            </Link>
+            <Link href="/admin/kitchen" className="admin-btn-secondary inline-block">
+              Kitchen Queue
+            </Link>
+          </div>
         }
       />
+
+      {data.briefing && (
+        <section className="admin-card p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-xl font-bold text-admin-text">
+              AI Daily Briefing &amp; Approval Inbox
+            </h3>
+            <div className="flex flex-wrap gap-2">
+              {data.briefing.draft_purchase_orders > 0 && (
+                <Link
+                  href="/admin/purchase-orders"
+                  className="text-sm font-semibold text-admin-brand hover:underline"
+                >
+                  {data.briefing.draft_purchase_orders} draft PO(s) →
+                </Link>
+              )}
+              {data.briefing.pending_handoffs > 0 && (
+                <Link
+                  href="/admin/handoffs"
+                  className="text-sm font-semibold text-admin-brand hover:underline"
+                >
+                  {data.briefing.pending_handoffs} handoff(s) →
+                </Link>
+              )}
+              {data.briefing.pending_approvals === 0 && (
+                <span className="text-sm font-semibold text-admin-text-muted">
+                  0 pending approvals
+                </span>
+              )}
+            </div>
+          </div>
+          <ul className="space-y-1 text-base text-admin-text">
+            {data.briefing.highlights.map((h, i) => (
+              <li key={i}>{h}</li>
+            ))}
+          </ul>
+          {data.briefing.warnings.length > 0 && (
+            <div className="flex flex-wrap gap-2 pt-1">
+              {data.briefing.warnings.map((w, i) => {
+                const lower = w.toLowerCase();
+                const href = lower.includes("purchase order")
+                  ? "/admin/purchase-orders"
+                  : lower.includes("handoff")
+                    ? "/admin/handoffs"
+                    : lower.includes("trace")
+                      ? "/admin/traces"
+                      : "/admin/inventory";
+                return (
+                  <Link
+                    key={i}
+                    href={href}
+                    className="rounded-md border border-admin-warn-border bg-admin-warn-bg px-3 py-1 text-sm font-semibold text-admin-warn-text hover:opacity-90 transition-opacity"
+                  >
+                    {w} →
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <StatCard label="Today's Orders" value={data.summary.total_orders} />
@@ -116,13 +187,13 @@ export default function AdminDashboardPage() {
             {data.alerts.alerts.map((alert, idx) => (
               <div
                 key={`${alert.ingredient_id}-${idx}`}
-                className="rounded-lg border border-admin-warn-border bg-admin-warn-bg px-4 py-3 text-admin-warn-text font-medium"
+                className="rounded-md border border-admin-warn-border bg-admin-warn-bg px-4 py-3 text-admin-warn-text font-medium"
               >
                 {alert.message}
               </div>
             ))}
             {data.pickups.advance_pickups.length > 0 && (
-              <div className="rounded-lg border border-admin-info-border bg-admin-info-bg px-4 py-3 text-admin-info-text font-medium">
+              <div className="rounded-md border border-admin-info-border bg-admin-info-bg px-4 py-3 text-admin-info-text font-medium">
                 {data.pickups.advance_pickups.length} advance pickup(s) tracked —{" "}
                 <Link href="/admin/pickups" className="underline font-bold">
                   View board
@@ -144,7 +215,9 @@ export default function AdminDashboardPage() {
             <div>
               <dt className="text-admin-text-muted text-sm">Top Dish</dt>
               <dd className="font-bold text-admin-text capitalize">
-                {data.summary.top_dish.replace(/_/g, " ")}
+                {data.summary.top_dish
+                  ? data.summary.top_dish.replace(/_/g, " ")
+                  : "No orders yet"}
               </dd>
             </div>
             <div>

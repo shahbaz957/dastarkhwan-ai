@@ -3,12 +3,17 @@ from app.models import OrderModel
 from app.ops.inventory import restore_order_inventory
 from datetime import datetime, timezone
 
-def get_order_status(order_id: str, db: Session) -> dict:
+_CLIENT_STATUS = {
+    "ready_for_pickup": "ready",
+    "picked_up": "completed",
+}
+
+def get_order_status(order_id: str, db: Session, *, session_id: str | None = None) -> dict:
     """
     Retrieves order details and current status by order_id.
     """
     order = db.query(OrderModel).filter(OrderModel.order_id == order_id).first()
-    if not order:
+    if not order or (session_id is not None and order.session_id != session_id):
         return {"error": "Order not found", "order_id": order_id}, 404
 
     items = []
@@ -29,7 +34,7 @@ def get_order_status(order_id: str, db: Session) -> dict:
 
     return {
         "order_id": order.order_id,
-        "status": order.status,
+        "status": _CLIENT_STATUS.get(order.status, order.status),
         "eta_minutes": order.eta_minutes,
         "can_cancel": can_cancel,
         "can_change": can_change,
@@ -40,12 +45,12 @@ def get_order_status(order_id: str, db: Session) -> dict:
         "total": order.total
     }, 200
 
-def cancel_order(order_id: str, db: Session) -> dict:
+def cancel_order(order_id: str, db: Session, *, session_id: str | None = None) -> dict:
     """
-    Cancels an order if its status is 'placed' or 'accepted'.
+    Cancels an order owned by this session if its status is changeable.
     """
     order = db.query(OrderModel).filter(OrderModel.order_id == order_id).first()
-    if not order:
+    if not order or (session_id is not None and order.session_id != session_id):
         return {"error": "Order not found", "order_id": order_id}, 404
 
     if order.status not in ("placed", "accepted", "scheduled", "due_soon"):

@@ -19,8 +19,10 @@ type QueueOrder = Awaited<ReturnType<typeof getKitchenQueue>>["orders"][number] 
 const NEXT_STATUS: Record<string, { next: string; label: string }> = {
   placed: { next: "accepted", label: "Accept Order" },
   accepted: { next: "preparing", label: "Start Preparing" },
+  due_soon: { next: "preparing", label: "Start Preparing" },
   preparing: { next: "ready", label: "Mark Ready" },
   ready: { next: "completed", label: "Complete Order" },
+  ready_for_pickup: { next: "picked_up", label: "Mark Picked Up" },
 };
 
 function formatWaiting(createdAt: string) {
@@ -92,7 +94,10 @@ export default function KitchenQueuePage() {
   async function handleMoveToLive(order: QueueOrder) {
     setUpdatingId(order.order_id);
     try {
-      await updateOrderStatus(order.order_id, { status: "accepted" });
+      await updateOrderStatus(order.order_id, {
+        status: "accepted",
+        scheduled_for: null,
+      });
       setOrders((prev) =>
         prev.map((o) =>
           o.order_id === order.order_id
@@ -121,13 +126,17 @@ export default function KitchenQueuePage() {
   }
 
   const liveOrders = orders
-    .filter((o) => !o.scheduled_for && o.status !== "completed")
+    .filter(
+      (o) =>
+        !["scheduled", "due_soon"].includes(o.status) &&
+        o.status !== "completed"
+    )
     .sort((a, b) => Number(a.evaluation.passed) - Number(b.evaluation.passed));
 
   const scheduledOrders = orders
-    .filter((o) => Boolean(o.scheduled_for) && o.status !== "completed")
+    .filter((o) => ["scheduled", "due_soon"].includes(o.status))
     .sort((a, b) =>
-      String(a.scheduled_for).localeCompare(String(b.scheduled_for))
+      String(a.scheduled_for || "").localeCompare(String(b.scheduled_for || ""))
     );
 
   const completedOrders = orders.filter((o) => o.status === "completed");
@@ -138,7 +147,7 @@ export default function KitchenQueuePage() {
         title="Kitchen Queue"
         subtitle="Auto-refreshes every 3 seconds • Forward-only status"
         action={
-          <span className="inline-flex items-center rounded-lg border border-admin-border bg-admin-surface px-4 py-2 text-base font-bold text-admin-text">
+          <span className="inline-flex items-center rounded-md border border-admin-border bg-admin-surface px-4 py-2 text-base font-bold text-admin-text">
             {liveOrders.length} Active
           </span>
         }
@@ -190,7 +199,7 @@ export default function KitchenQueuePage() {
                     </div>
 
                     {evalFailed && (
-                      <div className="mb-3 rounded-lg border border-admin-danger-border bg-admin-danger-bg px-3.5 py-2 text-sm font-bold text-admin-danger-text">
+                      <div className="mb-3 rounded-md border border-admin-danger-border bg-admin-danger-bg px-3.5 py-2 text-sm font-bold text-admin-danger-text">
                         Evaluation Failed — Verify before cooking:{" "}
                         {order.evaluation.mismatches.join(", ") || "Check details"}
                       </div>
@@ -204,7 +213,7 @@ export default function KitchenQueuePage() {
                     </p>
 
                     {order.kitchen_summary && (
-                      <div className="mb-3 rounded-lg bg-admin-brand-soft px-3.5 py-2 text-base font-semibold text-admin-text">
+                      <div className="mb-3 rounded-md bg-admin-brand-soft px-3.5 py-2 text-base font-semibold text-admin-text">
                         {order.kitchen_summary}
                       </div>
                     )}

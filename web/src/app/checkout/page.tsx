@@ -70,20 +70,20 @@ function CheckoutContent() {
 
   if (cart.items.length === 0) {
     return (
-      <div className="mx-auto max-w-2xl space-y-4 rounded-2xl border border-zinc-200 bg-white p-8 text-center">
-        <h1 className="text-xl font-bold text-zinc-900">
+      <div className="mx-auto max-w-2xl space-y-4 rounded-md border border-border-warm bg-surface p-8 text-center">
+        <h1 className="text-xl font-bold text-ink">
           {orderMode === "pickup"
             ? "Schedule an Advance Pickup"
             : "Nothing to Checkout"}
         </h1>
-        <p className="text-xs text-zinc-500">
+        <p className="text-xs text-ink-muted">
           {orderMode === "pickup"
             ? "Pick your preferred pickup time below, then choose your dishes from the Menu or Order Chat."
             : "Add items from the Menu or Order Chat first."}
         </p>
 
         {orderMode === "pickup" && (
-          <div className="mx-auto max-w-md space-y-2 rounded-xl border border-indigo-200 bg-indigo-50/50 p-4 text-left">
+          <div className="mx-auto max-w-md space-y-2 rounded-md border border-indigo-200 bg-indigo-50/50 p-4 text-left">
             <label className="block text-xs font-semibold text-indigo-950">
               Pickup Date &amp; Time
             </label>
@@ -91,7 +91,7 @@ function CheckoutContent() {
               type="datetime-local"
               value={scheduledPickerValue}
               onChange={(e) => setScheduledPickerValue(e.target.value)}
-              className="w-full rounded-xl border border-indigo-300 bg-white px-3 py-2 text-xs text-zinc-900"
+              className="w-full rounded-md border border-indigo-300 bg-surface px-3 py-2 text-xs text-ink"
             />
             {effectivePickupTime && (
               <p className="text-xs font-semibold text-indigo-900">
@@ -105,13 +105,13 @@ function CheckoutContent() {
         <div className="flex justify-center gap-3 pt-2">
           <Link
             href="/menu"
-            className="rounded-xl bg-amber-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-amber-700"
+            className="rounded-md bg-terracotta px-5 py-2.5 text-xs font-bold text-white hover:bg-terracotta-dark"
           >
             Go to Menu
           </Link>
           <Link
             href="/chat"
-            className="rounded-xl border border-zinc-300 px-5 py-2.5 text-xs font-bold text-zinc-800 hover:bg-zinc-50"
+            className="rounded-md border border-border-warm px-5 py-2.5 text-xs font-bold text-zinc-800 hover:bg-canvas"
           >
             Go to Chat
           </Link>
@@ -123,20 +123,20 @@ function CheckoutContent() {
   return (
     <form
       onSubmit={handleConfirm}
-      className="mx-auto max-w-3xl space-y-6 rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs"
+      className="mx-auto max-w-3xl space-y-6 rounded-md border border-border-warm bg-surface p-6 shadow-xs"
     >
       <div>
-        <h1 className="text-2xl font-bold text-zinc-900">
+        <h1 className="text-2xl font-bold text-ink">
           Order Read-Back &amp; Confirmation
         </h1>
-        <p className="text-xs text-zinc-500">
+        <p className="text-xs text-ink-muted">
           Verify your dishes, contact details, and pickup time before confirming.
         </p>
       </div>
 
       {/* Full Read-Back Summary */}
-      <section className="space-y-2 rounded-2xl border border-zinc-200 bg-zinc-50 p-4">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-600">
+      <section className="space-y-2 rounded-md border border-border-warm bg-canvas p-4">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-ink-muted">
           Order Read-Back
         </h2>
         <ul className="divide-y divide-zinc-200 text-xs">
@@ -146,16 +146,16 @@ function CheckoutContent() {
               className="flex items-center justify-between py-2"
             >
               <div>
-                <span className="font-bold text-zinc-900">
+                <span className="font-bold text-ink">
                   {item.qty} &times; {item.name}
                 </span>
                 {item.person_label && (
-                  <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
+                  <span className="ml-2 rounded bg-warn-soft px-1.5 py-0.5 text-[10px] font-semibold text-warn-text">
                     {item.person_label}
                   </span>
                 )}
               </div>
-              <span className="font-bold text-zinc-900">
+              <span className="font-bold text-ink">
                 Rs{" "}
                 {(item.line_total ?? item.unit_price * item.qty).toLocaleString()}
               </span>
@@ -163,16 +163,16 @@ function CheckoutContent() {
           ))}
         </ul>
 
-        <div className="space-y-1 border-t border-zinc-300 pt-2 text-xs">
-          <div className="flex justify-between text-zinc-600">
+        <div className="space-y-1 border-t border-border-warm pt-2 text-xs">
+          <div className="flex justify-between text-ink-muted">
             <span>Subtotal</span>
             <span>Rs {cart.subtotal.toLocaleString()}</span>
           </div>
-          <div className="flex justify-between text-zinc-600">
+          <div className="flex justify-between text-ink-muted">
             <span>Tax</span>
             <span>Rs {cart.tax.toLocaleString()}</span>
           </div>
-          <div className="flex justify-between text-sm font-extrabold text-zinc-900">
+          <div className="flex justify-between text-sm font-extrabold text-ink">
             <span>Total Payable</span>
             <span>Rs {cart.total.toLocaleString()}</span>
           </div>
@@ -191,7 +191,7 @@ function CheckoutContent() {
             value={customerName}
             onChange={(e) => setCustomerName(e.target.value)}
             placeholder="e.g. Faizan Asif"
-            className="w-full rounded-xl border border-zinc-300 px-3.5 py-2.5 text-sm text-zinc-900"
+            className="w-full rounded-md border border-border-warm px-3.5 py-2.5 text-sm text-ink"
           />
         </div>
         <div>
@@ -204,7 +204,7 @@ function CheckoutContent() {
             value={customerPhone}
             onChange={(e) => setCustomerPhone(e.target.value)}
             placeholder="0300-1234567 or +923001234567"
-            className="w-full rounded-xl border border-zinc-300 px-3.5 py-2.5 text-sm text-zinc-900"
+            className="w-full rounded-md border border-border-warm px-3.5 py-2.5 text-sm text-ink"
           />
         </div>
       </section>
@@ -221,14 +221,14 @@ function CheckoutContent() {
               setOrderMode("now");
               clearScheduledPicker();
             }}
-            className={`rounded-xl border p-3 text-left text-xs ${
+            className={`rounded-md border p-3 text-left text-xs ${
               orderMode === "now"
-                ? "border-amber-600 bg-amber-50 font-bold text-amber-950"
-                : "border-zinc-200 text-zinc-700"
+                ? "border-terracotta bg-brand-soft font-bold text-warn-text"
+                : "border-border-warm text-ink-muted"
             }`}
           >
             <p>Order Now</p>
-            <p className="mt-0.5 text-[11px] font-normal text-zinc-500">
+            <p className="mt-0.5 text-[11px] font-normal text-ink-muted">
               {etaMinutes
                 ? `Ready in ~${etaMinutes} mins`
                 : "Immediate kitchen prep"}
@@ -238,21 +238,21 @@ function CheckoutContent() {
           <button
             type="button"
             onClick={() => setOrderMode("pickup")}
-            className={`rounded-xl border p-3 text-left text-xs ${
+            className={`rounded-md border p-3 text-left text-xs ${
               orderMode === "pickup"
                 ? "border-indigo-600 bg-indigo-50 font-bold text-indigo-950"
-                : "border-zinc-200 text-zinc-700"
+                : "border-border-warm text-ink-muted"
             }`}
           >
             <p>Advance Pickup</p>
-            <p className="mt-0.5 text-[11px] font-normal text-zinc-500">
+            <p className="mt-0.5 text-[11px] font-normal text-ink-muted">
               Schedule date &amp; time
             </p>
           </button>
         </div>
 
         {orderMode === "pickup" && (
-          <div className="space-y-2 rounded-xl border border-indigo-200 bg-indigo-50/50 p-3.5">
+          <div className="space-y-2 rounded-md border border-indigo-200 bg-indigo-50/50 p-3.5">
             <label className="block text-xs font-semibold text-indigo-950">
               Pickup Date &amp; Time
             </label>
@@ -260,7 +260,7 @@ function CheckoutContent() {
               type="datetime-local"
               value={scheduledPickerValue}
               onChange={(e) => setScheduledPickerValue(e.target.value)}
-              className="rounded-xl border border-indigo-300 bg-white px-3 py-2 text-xs text-zinc-900"
+              className="rounded-md border border-indigo-300 bg-surface px-3 py-2 text-xs text-ink"
             />
             {effectivePickupTime && (
               <p className="text-xs font-semibold text-indigo-900">
@@ -273,7 +273,7 @@ function CheckoutContent() {
       </section>
 
       {!needsConfirmation && (
-        <div className="rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950">
+        <div className="rounded-md border border-warn-border bg-brand-soft p-3.5 text-xs text-warn-text">
           <p className="font-bold">Clarification Needed Before Confirming</p>
           <p className="mt-0.5">
             The assistant has not marked this order ready for confirmation yet.
@@ -287,7 +287,7 @@ function CheckoutContent() {
       )}
 
       {(validationError || confirmError) && (
-        <p className="rounded-xl bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700">
+        <p className="rounded-md bg-danger-soft px-3.5 py-2.5 text-xs font-semibold text-danger">
           {validationError || confirmError}
         </p>
       )}
@@ -295,7 +295,7 @@ function CheckoutContent() {
       <button
         type="submit"
         disabled={!needsConfirmation || confirmLoading}
-        className="w-full rounded-xl bg-emerald-600 py-3.5 text-sm font-extrabold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-zinc-300 disabled:text-zinc-600"
+        className="w-full rounded-md bg-terracotta py-3.5 text-sm font-extrabold text-white hover:bg-terracotta-dark disabled:cursor-not-allowed disabled:bg-zinc-300 disabled:text-ink-muted"
       >
         {confirmLoading
           ? "Confirming Order..."
@@ -309,7 +309,7 @@ export default function CheckoutPage() {
   return (
     <Suspense
       fallback={
-        <div className="mx-auto max-w-3xl rounded-2xl border border-zinc-200 bg-white p-8 text-center text-sm text-zinc-500">
+        <div className="mx-auto max-w-3xl rounded-md border border-border-warm bg-surface p-8 text-center text-sm text-ink-muted">
           Loading checkout...
         </div>
       }

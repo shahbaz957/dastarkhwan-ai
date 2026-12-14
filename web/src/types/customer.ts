@@ -64,6 +64,8 @@ export interface ChatRequest {
   message: string;
   channel: "text" | "voice";
   interrupted?: boolean;
+  reply_language?: "ur" | "en";
+  input_language?: "ur" | "en";
 }
 
 export interface ChatResponse {
@@ -90,7 +92,7 @@ export interface OrderConfirmRequest {
 }
 
 export interface OrderConfirmResponse {
-  order_id: string;
+  order_id: string | null;
   status: string;
   eta_minutes: number | null;
   can_cancel: boolean;
@@ -173,7 +175,7 @@ export interface VoiceBridgeProps {
   onTranscript: (
     text: string,
     opts?: { interrupted?: boolean }
-  ) => Promise<void>;
+  ) => Promise<string | null>;
   onVoiceRating?: (rating: number, tags?: string[]) => Promise<void>;
   disabled?: boolean;
 }

@@ -187,8 +187,8 @@ function MenuCardPhoto({
     <div
       className={`relative h-44 w-full overflow-hidden ${
         isDrink
-          ? "bg-linear-to-br from-[#EAF5EE] via-[#D8EDE1] to-[#C2E2D0]"
-          : "bg-linear-to-br from-[#F4DFC8] via-[#EAC6A4] to-[#D99B66]"
+          ? "bg-linear-to-br from-success-soft via-surface-soft to-emerald-brand/15"
+          : "bg-linear-to-br from-brand-soft via-surface-soft to-terracotta/20"
       }`}
     >
       {src && !failed ? (
@@ -207,8 +207,8 @@ function MenuCardPhoto({
           }`}
         >
           <span
-            className={`font-serif text-2xl font-bold ${
-              isDrink ? "text-[#0F5132]" : "text-[#7C2D12]"
+            className={`font-sans text-2xl font-bold ${
+              isDrink ? "text-emerald-brand" : "text-terracotta-dark"
             }`}
           >
             {name}
@@ -216,7 +216,7 @@ function MenuCardPhoto({
           {category && (
             <span
               className={`mt-1 text-[10px] font-bold tracking-widest uppercase ${
-                isDrink ? "text-[#0F5132]/75" : "text-[#9A3412]/80"
+                isDrink ? "text-emerald-brand/75" : "text-terracotta-dark/80"
               }`}
             >
               {category}
@@ -226,7 +226,7 @@ function MenuCardPhoto({
       )}
 
       {soldOut && (
-        <span className="absolute top-3 left-3 rounded-full bg-white/95 px-3 py-1 text-[10px] font-bold tracking-wider uppercase text-[#6B6258] shadow-xs">
+        <span className="absolute top-3 left-3 rounded-md bg-surface/95 px-3 py-1 text-[10px] font-bold tracking-wider uppercase text-ink-muted shadow-xs">
           Sold Out
         </span>
       )}
@@ -346,13 +346,13 @@ export default function MenuPage() {
   const totalCartItems = cart.items.reduce((s, i) => s + (i.qty || 1), 0);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 pb-20">
+    <div className="w-full space-y-6 pb-20">
       {/* Group Ordering Strip */}
-      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#EAE2D6] bg-white px-4 py-2.5 shadow-2xs">
-        <span className="rounded-full bg-[#1C1917] px-3 py-1 text-[10px] font-bold tracking-wider uppercase text-white">
+      <div className="flex flex-wrap items-center gap-2 rounded-md border border-border-warm bg-surface px-4 py-2.5 shadow-2xs">
+        <span className="rounded-md bg-ink px-3 py-1 text-[10px] font-bold tracking-wider uppercase text-white">
           Group Ordering
         </span>
-        <span className="text-xs text-[#6B6258]">Ordering for:</span>
+        <span className="text-xs text-ink-muted">Ordering for:</span>
 
         {people.map((p) => {
           const isActive = activePerson === p;
@@ -361,10 +361,10 @@ export default function MenuPage() {
               key={p}
               type="button"
               onClick={() => setActivePerson(isActive ? null : p)}
-              className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+              className={`rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
                 isActive
-                  ? "bg-[#C2410C] text-white"
-                  : "bg-[#F6F2EB] text-[#1C1917] hover:bg-[#EAE2D6]"
+                  ? "bg-terracotta text-white"
+                  : "bg-surface-soft text-ink hover:bg-border-warm"
               }`}
             >
               {p}
@@ -375,7 +375,7 @@ export default function MenuPage() {
         <button
           type="button"
           onClick={() => addPerson()}
-          className="rounded-full px-3 py-1 text-xs font-bold text-[#C2410C] transition-colors hover:bg-[#FAF2EA]"
+          className="rounded-md px-3 py-1 text-xs font-bold text-terracotta transition-colors hover:bg-brand-soft"
         >
           + Add Person
         </button>
@@ -383,13 +383,13 @@ export default function MenuPage() {
 
       {/* Editorial Heading */}
       <div>
-        <p className="text-[11px] font-bold tracking-widest uppercase text-[#C2410C]">
+        <p className="text-[11px] font-bold tracking-widest uppercase text-terracotta">
           Fresh from our kitchen
         </p>
-        <h1 className="mt-1 font-serif text-3xl font-bold text-[#1C1917] sm:text-4xl">
+        <h1 className="mt-1 font-sans text-3xl font-bold text-ink sm:text-4xl">
           The menu
         </h1>
-        <p className="mt-1 text-sm text-[#6B6258]">
+        <p className="mt-1 text-sm text-ink-muted">
           Real flavour, generous portions, and a little something for everyone.
         </p>
       </div>
@@ -399,7 +399,7 @@ export default function MenuPage() {
         <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
           <div className="relative flex-1">
             <svg
-              className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-[#8C8277]"
+              className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-ink-faint"
               fill="none"
               viewBox="0 0 24 24"
               stroke="currentColor"
@@ -413,7 +413,7 @@ export default function MenuPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder='Search English, "karhai" or اردو...'
-              className="w-full rounded-full border border-[#EAE2D6] bg-white py-2.5 pr-4 pl-11 text-sm text-[#1C1917] placeholder:text-[#8C8277] focus:border-[#C2410C] focus:outline-none"
+              className="w-full rounded-md border border-border-warm bg-surface py-2.5 pr-4 pl-11 text-sm text-ink placeholder:text-ink-faint focus:border-terracotta focus:outline-none"
             />
           </div>
 
@@ -421,10 +421,10 @@ export default function MenuPage() {
             <button
               type="button"
               onClick={() => setVegOnly((v) => !v)}
-              className={`rounded-full border px-4 py-2 text-xs font-semibold transition-colors ${
+              className={`rounded-md border px-4 py-2 text-xs font-semibold transition-colors ${
                 vegOnly
-                  ? "border-[#0F5132] bg-[#EDF7F0] text-[#0F5132]"
-                  : "border-[#EAE2D6] bg-white text-[#6B6258] hover:border-[#C2410C]"
+                  ? "border-emerald-brand bg-success-soft text-emerald-brand"
+                  : "border-border-warm bg-surface text-ink-muted hover:border-terracotta"
               }`}
             >
               Veg Only
@@ -432,10 +432,10 @@ export default function MenuPage() {
             <button
               type="button"
               onClick={() => setHalalOnly((h) => !h)}
-              className={`rounded-full border px-4 py-2 text-xs font-semibold transition-colors ${
+              className={`rounded-md border px-4 py-2 text-xs font-semibold transition-colors ${
                 halalOnly
-                  ? "border-[#0F5132] bg-[#EDF7F0] text-[#0F5132]"
-                  : "border-[#EAE2D6] bg-white text-[#6B6258] hover:border-[#C2410C]"
+                  ? "border-emerald-brand bg-success-soft text-emerald-brand"
+                  : "border-border-warm bg-surface text-ink-muted hover:border-terracotta"
               }`}
             >
               Halal
@@ -450,10 +450,10 @@ export default function MenuPage() {
               key={cat}
               type="button"
               onClick={() => setSelectedCategory(cat)}
-              className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
+              className={`rounded-md px-4 py-1.5 text-xs font-semibold transition-colors ${
                 selectedCategory === cat
-                  ? "bg-[#C2410C] text-white shadow-2xs"
-                  : "border border-[#EAE2D6] bg-white text-[#6B6258] hover:border-[#C2410C] hover:text-[#1C1917]"
+                  ? "bg-terracotta text-white shadow-2xs"
+                  : "border border-border-warm bg-surface text-ink-muted hover:border-terracotta hover:text-ink"
               }`}
             >
               {cat}
@@ -468,28 +468,28 @@ export default function MenuPage() {
           {[1, 2, 3, 4, 5, 6].map((n) => (
             <div
               key={n}
-              className="h-80 animate-pulse rounded-3xl border border-[#EAE2D6] bg-white"
+              className="h-80 animate-pulse rounded-md border border-border-warm bg-surface"
             />
           ))}
         </div>
       ) : menuError ? (
-        <div className="rounded-3xl border border-red-200 bg-red-50 p-8 text-center">
-          <p className="text-sm font-bold text-red-800">
+        <div className="rounded-md border border-danger-border bg-danger-soft p-8 text-center">
+          <p className="text-sm font-bold text-danger">
             Unable to load menu: {menuError}
           </p>
           <button
             type="button"
             onClick={refreshMenu}
-            className="mt-3 rounded-full bg-red-600 px-5 py-2 text-xs font-bold text-white hover:bg-red-700"
+            className="mt-3 rounded-md bg-danger px-5 py-2 text-xs font-bold text-white hover:opacity-90"
           >
             Retry
           </button>
         </div>
       ) : filteredMenu.length === 0 ? (
-        <div className="rounded-3xl border border-[#EAE2D6] bg-white p-10 text-center text-sm text-[#6B6258]">
+        <div className="rounded-md border border-border-warm bg-surface p-10 text-center text-sm text-ink-muted">
           No dishes matched &ldquo;{search}&rdquo;. Try clearing filters or ask
           our{" "}
-          <Link href="/chat" className="font-bold text-[#C2410C] underline">
+          <Link href="/chat" className="font-bold text-terracotta underline">
             Order Chat Assistant
           </Link>
           .
@@ -517,10 +517,10 @@ export default function MenuPage() {
             return (
               <article
                 key={item.id}
-                className={`group flex flex-col overflow-hidden rounded-3xl border bg-white transition-all ${
+                className={`group flex flex-col overflow-hidden rounded-md border bg-surface transition-all ${
                   soldOut
-                    ? "border-[#EAE2D6] opacity-75"
-                    : "border-[#EAE2D6] shadow-2xs hover:border-[#D6C6B2] hover:shadow-sm"
+                    ? "border-border-warm opacity-75"
+                    : "border-border-warm shadow-2xs hover:border-border-hover hover:shadow-sm"
                 }`}
               >
                 <MenuCardPhoto
@@ -531,39 +531,39 @@ export default function MenuPage() {
 
                 <div className="flex flex-1 flex-col justify-between p-5">
                   <div>
-                    <div className="flex items-center justify-between text-[11px] font-semibold text-[#8C8277]">
+                    <div className="flex items-center justify-between text-[11px] font-semibold text-ink-faint">
                       <span className="tracking-wider uppercase">
                         {item.category}
                       </span>
                       {prepTime !== null && <span>{prepTime} min</span>}
                     </div>
 
-                    <h2 className="mt-1 font-serif text-lg font-bold text-[#1C1917]">
+                    <h2 className="mt-1 font-sans text-lg font-bold text-ink">
                       {item.name}
                     </h2>
 
                     {urduName && (
-                      <p className="mt-0.5 text-sm text-[#6B6258]">
+                      <p className="mt-0.5 text-sm text-ink-muted">
                         {urduName}
                       </p>
                     )}
 
                     <div className="mt-3 flex flex-wrap items-center gap-1.5">
                       {raw.is_halal !== false && (
-                        <span className="rounded-full bg-[#EDF7F0] px-2.5 py-0.5 text-[10px] font-semibold text-[#0F5132]">
+                        <span className="rounded-md bg-success-soft px-2.5 py-0.5 text-[10px] font-semibold text-emerald-brand">
                           100% Halal
                         </span>
                       )}
                       {allergens.length > 0 && (
-                        <span className="rounded-full bg-[#FAF2EA] px-2.5 py-0.5 text-[10px] font-semibold text-[#9A3412]">
+                        <span className="rounded-md bg-brand-soft px-2.5 py-0.5 text-[10px] font-semibold text-terracotta-dark">
                           Allergy: {allergens.join(", ")}
                         </span>
                       )}
                     </div>
                   </div>
 
-                  <div className="mt-5 flex items-center justify-between gap-2 border-t border-[#F2ECE3] pt-3.5">
-                    <span className="text-base font-extrabold tabular-nums text-[#1C1917]">
+                  <div className="mt-5 flex items-center justify-between gap-2 border-t border-border-subtle pt-3.5">
+                    <span className="text-base font-extrabold tabular-nums text-ink">
                       Rs {item.price.toLocaleString()}
                     </span>
 
@@ -572,7 +572,7 @@ export default function MenuPage() {
                         <button
                           type="button"
                           onClick={() => openCustomize(item)}
-                          className="rounded-full border border-[#EAE2D6] px-3 py-1.5 text-[11px] font-semibold text-[#6B6258] transition-colors hover:border-[#C2410C] hover:text-[#1C1917]"
+                          className="rounded-md border border-border-warm px-3 py-1.5 text-[11px] font-semibold text-ink-muted transition-colors hover:border-terracotta hover:text-ink"
                         >
                           Options
                         </button>
@@ -583,10 +583,10 @@ export default function MenuPage() {
                         onClick={() =>
                           isDeal ? openCustomize(item) : handleQuickAdd(item)
                         }
-                        className={`rounded-full px-4 py-1.5 text-xs font-bold transition-colors ${
+                        className={`rounded-md px-4 py-1.5 text-xs font-bold transition-colors ${
                           soldOut
-                            ? "cursor-not-allowed bg-[#F6F2EB] text-[#8C8277]"
-                            : "bg-[#C2410C] text-white hover:bg-[#9A3412] disabled:opacity-50"
+                            ? "cursor-not-allowed bg-surface-soft text-ink-faint"
+                            : "bg-terracotta text-white hover:bg-terracotta-dark disabled:opacity-50"
                         }`}
                       >
                         {soldOut
@@ -606,9 +606,9 @@ export default function MenuPage() {
 
       {/* Floating Dark Cart Bar */}
       {cart.items.length > 0 && (
-        <div className="fixed right-4 bottom-5 left-4 z-20 mx-auto flex max-w-md items-center justify-between gap-4 rounded-full bg-[#1C1917] px-5 py-3 text-white shadow-xl">
+        <div className="fixed right-4 bottom-5 left-4 z-20 mx-auto flex max-w-md items-center justify-between gap-4 rounded-md bg-ink px-5 py-3 text-white shadow-xl">
           <div className="flex items-center gap-3">
-            <span className="text-xs text-[#D6CFC7]">
+            <span className="text-xs text-ink-faint">
               {totalCartItems} {totalCartItems === 1 ? "item" : "items"}
             </span>
             <span className="text-sm font-extrabold tabular-nums">
@@ -619,13 +619,13 @@ export default function MenuPage() {
           <div className="flex items-center gap-2">
             <Link
               href="/chat"
-              className="rounded-full border border-white/20 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/10"
+              className="rounded-md border border-white/20 px-3 py-1.5 text-xs font-semibold text-white hover:bg-surface/10"
             >
               Chat
             </Link>
             <Link
               href="/checkout"
-              className="rounded-full bg-[#C2410C] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#9A3412]"
+              className="rounded-md bg-terracotta px-4 py-1.5 text-xs font-bold text-white hover:bg-terracotta-dark"
             >
               Checkout &rarr;
             </Link>
@@ -635,41 +635,41 @@ export default function MenuPage() {
 
       {/* Deal / Item Customize Modal */}
       {customizingItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1917]/55 p-4 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/55 p-4 backdrop-blur-xs">
           <form
             onSubmit={handleCustomSubmit}
-            className="max-h-[90vh] w-full max-w-md space-y-5 overflow-y-auto rounded-3xl border border-[#EAE2D6] bg-white p-6 shadow-2xl"
+            className="max-h-[90vh] w-full max-w-md space-y-5 overflow-y-auto rounded-md border border-border-warm bg-surface p-6 shadow-2xl"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-[10px] font-bold tracking-widest uppercase text-[#C2410C]">
+                <p className="text-[10px] font-bold tracking-widest uppercase text-terracotta">
                   Customize
                 </p>
-                <h3 className="font-serif text-xl font-bold text-[#1C1917]">
+                <h3 className="font-sans text-xl font-bold text-ink">
                   {customizingItem.name}
                 </h3>
-                <p className="text-xs text-[#6B6258]">
+                <p className="text-xs text-ink-muted">
                   Base price: Rs {customizingItem.price.toLocaleString()}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setCustomizingItem(null)}
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F6F2EB] text-sm font-bold text-[#6B6258] hover:bg-[#EAE2D6]"
+                className="flex h-8 w-8 items-center justify-center rounded-md bg-surface-soft text-sm font-bold text-ink-muted hover:bg-border-warm"
               >
                 &times;
               </button>
             </div>
 
             {customizingItem.allergens?.length > 0 && (
-              <div className="rounded-2xl bg-[#FAF2EA] px-3.5 py-2.5 text-xs font-semibold text-[#9A3412]">
+              <div className="rounded-md bg-brand-soft px-3.5 py-2.5 text-xs font-semibold text-terracotta-dark">
                 Allergy notice: Contains {customizingItem.allergens.join(", ")}
               </div>
             )}
 
             {activeSlots.map((slot) => (
               <div key={slot.key} className="space-y-2">
-                <label className="block text-xs font-bold capitalize text-[#1C1917]">
+                <label className="block text-xs font-bold capitalize text-ink">
                   {slot.label}
                 </label>
                 <div className="space-y-1.5">
@@ -678,13 +678,13 @@ export default function MenuPage() {
                     return (
                       <label
                         key={`${slot.key}_${idx}`}
-                        className={`flex cursor-pointer items-center justify-between rounded-2xl border px-3.5 py-2.5 text-xs transition-colors ${
+                        className={`flex cursor-pointer items-center justify-between rounded-md border px-3.5 py-2.5 text-xs transition-colors ${
                           checked
-                            ? "border-[#C2410C] bg-[#FAF2EA]/60"
-                            : "border-[#EAE2D6] hover:bg-[#FAF7F2]"
+                            ? "border-terracotta bg-brand-soft/60"
+                            : "border-border-warm hover:bg-canvas"
                         }`}
                       >
-                        <span className="flex items-center gap-2.5 font-medium text-[#1C1917]">
+                        <span className="flex items-center gap-2.5 font-medium text-ink">
                           <input
                             type="radio"
                             name={slot.key}
@@ -695,12 +695,12 @@ export default function MenuPage() {
                                 [slot.key]: opt.label,
                               }))
                             }
-                            className="accent-[#C2410C]"
+                            className="accent-terracotta"
                           />
                           {opt.label}
                         </span>
                         {opt.priceDiff > 0 && (
-                          <span className="rounded-full bg-[#FAF2EA] px-2 py-0.5 text-[11px] font-bold text-[#C2410C]">
+                          <span className="rounded-md bg-brand-soft px-2 py-0.5 text-[11px] font-bold text-terracotta">
                             +Rs {opt.priceDiff}
                           </span>
                         )}
@@ -712,7 +712,7 @@ export default function MenuPage() {
             ))}
 
             <div className="space-y-2">
-              <label className="block text-xs font-bold text-[#1C1917]">
+              <label className="block text-xs font-bold text-ink">
                 Spice Level
               </label>
               <div className="grid grid-cols-3 gap-2">
@@ -725,10 +725,10 @@ export default function MenuPage() {
                     key={lvl.id}
                     type="button"
                     onClick={() => setSpice(lvl.id)}
-                    className={`rounded-2xl border py-2 text-xs font-semibold transition-colors ${
+                    className={`rounded-md border py-2 text-xs font-semibold transition-colors ${
                       spice === lvl.id
-                        ? "border-[#C2410C] bg-[#FAF2EA] text-[#9A3412]"
-                        : "border-[#EAE2D6] text-[#6B6258] hover:bg-[#FAF7F2]"
+                        ? "border-terracotta bg-brand-soft text-terracotta-dark"
+                        : "border-border-warm text-ink-muted hover:bg-canvas"
                     }`}
                   >
                     {lvl.label}
@@ -737,13 +737,13 @@ export default function MenuPage() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between rounded-2xl bg-[#FAF7F2] px-4 py-3">
-              <span className="text-xs font-bold text-[#1C1917]">Quantity</span>
+            <div className="flex items-center justify-between rounded-md bg-canvas px-4 py-3">
+              <span className="text-xs font-bold text-ink">Quantity</span>
               <div className="flex items-center gap-3">
                 <button
                   type="button"
                   onClick={() => setQty((q) => Math.max(1, q - 1))}
-                  className="h-8 w-8 rounded-full border border-[#EAE2D6] bg-white font-bold text-[#1C1917] hover:bg-[#F6F2EB]"
+                  className="h-8 w-8 rounded-md border border-border-warm bg-surface font-bold text-ink hover:bg-surface-soft"
                 >
                   -
                 </button>
@@ -753,7 +753,7 @@ export default function MenuPage() {
                 <button
                   type="button"
                   onClick={() => setQty((q) => q + 1)}
-                  className="h-8 w-8 rounded-full border border-[#EAE2D6] bg-white font-bold text-[#1C1917] hover:bg-[#F6F2EB]"
+                  className="h-8 w-8 rounded-md border border-border-warm bg-surface font-bold text-ink hover:bg-surface-soft"
                 >
                   +
                 </button>
@@ -762,7 +762,7 @@ export default function MenuPage() {
 
             <button
               type="submit"
-              className="w-full rounded-full bg-[#C2410C] py-3 text-sm font-bold text-white shadow-xs transition-colors hover:bg-[#9A3412]"
+              className="w-full rounded-md bg-terracotta py-3 text-sm font-bold text-white shadow-xs transition-colors hover:bg-terracotta-dark"
             >
               Add to Order
             </button>

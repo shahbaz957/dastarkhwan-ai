@@ -116,6 +116,42 @@ function saveScheduledOrder(orderId: string, info: ScheduledMockInfo): void {
   }
 }
 
+/** FastAPI often returns `detail` as an object or validation array — never pass that to `Error` raw. */
+export function formatApiErrorDetail(detail: unknown): string {
+  if (detail == null) return "Request failed";
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    const parts = detail.map((item) => formatApiErrorDetail(item)).filter(Boolean);
+    return parts.length > 0 ? parts.join("; ") : "Request failed";
+  }
+  if (typeof detail === "object") {
+    const o = detail as Record<string, unknown>;
+    if (typeof o.msg === "string") return o.msg;
+    if (typeof o.error === "string") {
+      return typeof o.order_id === "string"
+        ? `${o.error} (${o.order_id})`
+        : o.error;
+    }
+    if (typeof o.message === "string") return o.message;
+    try {
+      return JSON.stringify(detail);
+    } catch {
+      return "Request failed";
+    }
+  }
+  return String(detail);
+}
+
+export function isTrackableOrderId(
+  orderId: string | null | undefined
+): orderId is string {
+  if (!orderId || typeof orderId !== "string") return false;
+  const trimmed = orderId.trim();
+  return (
+    trimmed.length > 0 && trimmed !== "null" && trimmed !== "undefined"
+  );
+}
+
 function recalcMockCart(cart: Cart): Cart {
   const subtotal = cart.items.reduce(
     (sum, item) => sum + (item.line_total ?? item.unit_price * item.qty),
@@ -141,14 +177,17 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   });
 
   if (!res.ok) {
-    let detail = `Request failed (${res.status})`;
+    let detail: unknown = `Request failed (${res.status})`;
     try {
-      const errBody = await res.json();
-      detail = errBody.detail || errBody.error || detail;
+      const errBody = (await res.json()) as {
+        detail?: unknown;
+        error?: unknown;
+      };
+      detail = errBody.detail ?? errBody.error ?? detail;
     } catch {
       // ignore non-JSON error body
     }
-    throw new Error(detail);
+    throw new Error(formatApiErrorDetail(detail));
   }
 
   return res.json() as Promise<T>;
@@ -354,7 +393,9 @@ export async function confirmOrder(
         pickup_code: "4821",
       });
     }
-    unmarkOrderCancelled(res.order_id);
+    if (isTrackableOrderId(res.order_id)) {
+      unmarkOrderCancelled(res.order_id);
+    }
     lastMockCart = null;
     return res;
   }
@@ -363,14 +404,61 @@ export async function confirmOrder(
   if (payload.scheduled_for) body.scheduled_for = payload.scheduled_for;
   if (payload.order_type) body.order_type = payload.order_type;
 
-  return apiFetch<OrderConfirmResponse>("/orders/confirm", {
+  const res = await apiFetch<OrderConfirmResponse>("/orders/confirm", {
     method: "POST",
     body: JSON.stringify(body),
   });
+
+  if (!isTrackableOrderId(res.order_id) || res.status === "rejected") {
+    const mismatches = res.evaluation?.mismatches ?? [];
+    const reason =
+      mismatches.length > 0
+        ? mismatches.map((m) => m.replaceAll("_", " ")).join(", ")
+        : "Add items to your cart and confirm only when the assistant asks.";
+    throw new Error(`Order could not be confirmed. ${reason}`);
+  }
+
+  return res;
+}
+
+export interface BeginOrderEditResponse {
+  ok: boolean;
+  editing_order_id: string;
+  order_id: string;
+  order_status?: string;
+  cart: Cart;
+  needs_confirmation: boolean;
+  eta_minutes?: number | null;
+}
+
+export async function beginOrderEdit(
+  sessionId: string,
+  orderId: string
+): Promise<BeginOrderEditResponse> {
+  if (USE_MOCKS) {
+    await delay(150);
+    return {
+      ok: true,
+      editing_order_id: orderId,
+      order_id: orderId,
+      order_status: "placed",
+      cart: lastMockCart ?? { items: [], subtotal: 0, tax: 0, total: 0 },
+      needs_confirmation: true,
+      eta_minutes: 25,
+    };
+  }
+  return apiFetch<BeginOrderEditResponse>(
+    `/orders/${encodeURIComponent(orderId)}/begin-edit`,
+    {
+      method: "POST",
+      body: JSON.stringify({ session_id: sessionId }),
+    }
+  );
 }
 
 export async function getOrderStatus(
-  orderId: string
+  orderId: string,
+  sessionId: string
 ): Promise<OrderStatusResponse> {
   if (USE_MOCKS) {
     await delay(150);
@@ -392,11 +480,15 @@ export async function getOrderStatus(
     return res;
   }
 
-  return apiFetch<OrderStatusResponse>(`/orders/${encodeURIComponent(orderId)}`);
+  const params = new URLSearchParams({ session_id: sessionId });
+  return apiFetch<OrderStatusResponse>(
+    `/orders/${encodeURIComponent(orderId)}?${params.toString()}`
+  );
 }
 
 export async function cancelOrder(
-  orderId: string
+  orderId: string,
+  sessionId: string
 ): Promise<OrderCancelResponse> {
   if (USE_MOCKS) {
     await delay(200);
@@ -407,12 +499,10 @@ export async function cancelOrder(
     };
   }
 
+  const params = new URLSearchParams({ session_id: sessionId });
   return apiFetch<OrderCancelResponse>(
-    `/orders/${encodeURIComponent(orderId)}/cancel`,
-    {
-      method: "POST",
-      body: JSON.stringify({}),
-    }
+    `/orders/${encodeURIComponent(orderId)}/cancel?${params.toString()}`,
+    { method: "POST" }
   );
 }
 

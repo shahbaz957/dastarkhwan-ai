@@ -55,13 +55,13 @@ export function MenuSection() {
 
   if (menuLoading) {
     return (
-      <section className="rounded-2xl border border-zinc-200 bg-white p-5">
+      <section className="rounded-md border border-border-warm bg-surface p-5">
         <div className="mb-4 h-6 w-40 animate-pulse rounded bg-zinc-200" />
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {Array.from({ length: 6 }).map((_, idx) => (
             <div
               key={idx}
-              className="h-32 animate-pulse rounded-xl border border-zinc-100 bg-zinc-100"
+              className="h-32 animate-pulse rounded-md border border-zinc-100 bg-surface-soft"
             />
           ))}
         </div>
@@ -71,14 +71,14 @@ export function MenuSection() {
 
   if (menuError) {
     return (
-      <section className="rounded-2xl border border-red-200 bg-red-50 p-6 text-center">
-        <p className="text-sm font-semibold text-red-800">
+      <section className="rounded-md border border-danger-border bg-danger-soft p-6 text-center">
+        <p className="text-sm font-semibold text-danger">
           Unable to load menu: {menuError}
         </p>
         <button
           type="button"
           onClick={refreshMenu}
-          className="mt-3 rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700"
+          className="mt-3 rounded-md bg-danger px-4 py-2 text-xs font-semibold text-white hover:opacity-90"
         >
           Retry
         </button>
@@ -89,19 +89,19 @@ export function MenuSection() {
   return (
     <section className="space-y-4">
       {/* Group Ordering Person Selector Bar (Module 5) */}
-      <div className="rounded-2xl border border-zinc-200 bg-white p-3.5 shadow-xs">
+      <div className="rounded-md border border-border-warm bg-surface p-3.5 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs font-semibold text-zinc-600">
+            <span className="text-xs font-semibold text-ink-muted">
               Ordering for:
             </span>
             <button
               type="button"
               onClick={() => setActivePerson(null)}
-              className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
+              className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                 activePerson === null
-                  ? "bg-zinc-900 text-white"
-                  : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200"
+                  ? "bg-ink text-white"
+                  : "bg-surface-soft text-ink-muted hover:bg-surface-soft"
               }`}
             >
               Shared
@@ -111,10 +111,10 @@ export function MenuSection() {
                 key={person}
                 type="button"
                 onClick={() => setActivePerson(person)}
-                className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
+                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                   activePerson === person
-                    ? "bg-amber-600 text-white"
-                    : "bg-amber-50 text-amber-900 hover:bg-amber-100"
+                    ? "bg-terracotta text-white"
+                    : "bg-brand-soft text-warn-text hover:bg-brand-soft"
                 }`}
               >
                 {person}
@@ -135,11 +135,11 @@ export function MenuSection() {
               value={newPersonName}
               onChange={(e) => setNewPersonName(e.target.value)}
               placeholder="Add person..."
-              className="w-28 rounded-lg border border-zinc-200 px-2 py-1 text-xs text-zinc-900 focus:border-amber-500 focus:outline-none"
+              className="w-28 rounded-md border border-border-warm px-2 py-1 text-xs text-ink focus:border-terracotta focus:outline-none"
             />
             <button
               type="submit"
-              className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+              className="rounded-md border border-warn-border bg-brand-soft px-2.5 py-1 text-xs font-semibold text-warn-text hover:bg-brand-soft"
             >
               + Person
             </button>
@@ -155,10 +155,10 @@ export function MenuSection() {
               key={cat}
               type="button"
               onClick={() => setCategory(cat)}
-              className={`rounded-full px-3 py-1.5 text-xs font-semibold capitalize transition-colors ${
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold capitalize transition-colors ${
                 category === cat
-                  ? "bg-amber-600 text-white"
-                  : "border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50"
+                  ? "bg-terracotta text-white"
+                  : "border border-border-warm bg-surface text-ink-muted hover:bg-canvas"
               }`}
             >
               {cat}
@@ -171,13 +171,13 @@ export function MenuSection() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search menu (karahi, بریانی, deal)..."
-          className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-sm text-zinc-900 focus:border-amber-500 focus:outline-none sm:w-64"
+          className="w-full rounded-md border border-border-warm bg-surface px-3.5 py-2 text-sm text-ink focus:border-terracotta focus:outline-none sm:w-64"
         />
       </div>
 
       {/* Menu Grid */}
       {filteredItems.length === 0 ? (
-        <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center text-sm text-zinc-500">
+        <div className="rounded-md border border-border-warm bg-surface p-8 text-center text-sm text-ink-muted">
           No menu items match &ldquo;{search}&rdquo;.
         </div>
       ) : (
@@ -189,37 +189,37 @@ export function MenuSection() {
             return (
               <div
                 key={item.id}
-                className={`flex flex-col justify-between rounded-2xl border p-4 transition-all ${
+                className={`flex flex-col justify-between rounded-md border p-4 transition-all ${
                   soldOut
-                    ? "border-zinc-200 bg-zinc-100/80 opacity-60 grayscale"
+                    ? "border-border-warm bg-surface-soft/80 opacity-60 grayscale"
                     : isDeal
-                    ? "border-amber-300 bg-linear-to-br from-amber-50/70 to-white shadow-xs"
-                    : "border-zinc-200 bg-white shadow-xs hover:border-amber-300"
+                    ? "border-warn-border bg-linear-to-br from-brand-soft/70 to-white shadow-xs"
+                    : "border-border-warm bg-surface shadow-xs hover:border-warn-border"
                 }`}
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <h3 className="text-base font-bold text-zinc-900">
+                        <h3 className="text-base font-bold text-ink">
                           {item.name}
                         </h3>
                         {isDeal && (
-                          <span className="rounded-full bg-amber-600 px-2 py-0.5 text-[10px] font-bold uppercase text-white">
+                          <span className="rounded-md bg-terracotta px-2 py-0.5 text-[10px] font-bold uppercase text-white">
                             Deal
                           </span>
                         )}
                         {soldOut && (
-                          <span className="rounded-full bg-zinc-700 px-2 py-0.5 text-[10px] font-bold uppercase text-white">
+                          <span className="rounded-md bg-zinc-700 px-2 py-0.5 text-[10px] font-bold uppercase text-white">
                             Sold Out
                           </span>
                         )}
                       </div>
-                      <p className="mt-0.5 text-xs capitalize text-zinc-500">
+                      <p className="mt-0.5 text-xs capitalize text-ink-muted">
                         {item.category} • ~{item.prep_time_minutes} min prep
                       </p>
                     </div>
-                    <span className="shrink-0 text-base font-bold text-zinc-900">
+                    <span className="shrink-0 text-base font-bold text-ink">
                       Rs {item.price.toLocaleString()}
                     </span>
                   </div>
@@ -229,7 +229,7 @@ export function MenuSection() {
                     {item.tags.map((tag) => (
                       <span
                         key={tag}
-                        className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium capitalize text-emerald-800"
+                        className="rounded-md bg-success-soft px-1.5 py-0.5 text-[10px] font-medium capitalize text-emerald-brand"
                       >
                         {tag}
                       </span>
@@ -237,7 +237,7 @@ export function MenuSection() {
                     {item.allergens.map((allergen) => (
                       <span
                         key={allergen}
-                        className="rounded-md bg-orange-50 px-1.5 py-0.5 text-[10px] font-medium text-orange-800"
+                        className="rounded-md bg-warn-soft px-1.5 py-0.5 text-[10px] font-medium text-warn-text"
                       >
                         Contains {allergen.replaceAll("_", " ")}
                       </span>
@@ -245,7 +245,7 @@ export function MenuSection() {
                   </div>
 
                   {isDeal && item.slots && (
-                    <p className="mt-2 text-xs text-zinc-600">
+                    <p className="mt-2 text-xs text-ink-muted">
                       Choose:{" "}
                       {item.slots.map((s) => s.label).join(" + ")}
                     </p>
@@ -257,7 +257,7 @@ export function MenuSection() {
                     <button
                       type="button"
                       disabled
-                      className="w-full cursor-not-allowed rounded-xl bg-zinc-300 px-3 py-2 text-xs font-semibold text-zinc-600"
+                      className="w-full cursor-not-allowed rounded-md bg-zinc-300 px-3 py-2 text-xs font-semibold text-ink-muted"
                     >
                       Currently Unavailable
                     </button>
@@ -266,7 +266,7 @@ export function MenuSection() {
                       type="button"
                       disabled={chatLoading}
                       onClick={() => setActiveDeal(item)}
-                      className="w-full rounded-xl bg-amber-600 px-3 py-2 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+                      className="w-full rounded-md bg-terracotta px-3 py-2 text-xs font-semibold text-white hover:bg-terracotta-dark disabled:opacity-50"
                     >
                       Customize Deal
                     </button>
@@ -275,7 +275,7 @@ export function MenuSection() {
                       type="button"
                       disabled={chatLoading}
                       onClick={() => handleQuickAdd(item)}
-                      className="w-full rounded-xl border border-amber-600 bg-white px-3 py-2 text-xs font-semibold text-amber-700 hover:bg-amber-50 disabled:opacity-50"
+                      className="w-full rounded-md border border-terracotta bg-surface px-3 py-2 text-xs font-semibold text-terracotta hover:bg-brand-soft disabled:opacity-50"
                     >
                       + Add{activePerson ? ` (${activePerson})` : ""}
                     </button>

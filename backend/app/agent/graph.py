@@ -3,6 +3,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import re
+import unicodedata
 from typing import Any, Callable, Iterator
 from uuid import uuid4
 
@@ -11,14 +12,27 @@ from langgraph.graph import END, START, StateGraph
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.agent.clarify import clarify_node
-from app.agent.confirm import confirm_node
+from app.agent.confirm import confirm_node, is_explicit_confirmation
 from app.agent.handoff import handoff_node
-from app.agent.evaluator import evaluate_order
-from app.agent.order_node import order_node
+from app.agent.cancel_phrases import (
+    is_cancel_by_id as _is_cancel_by_id,
+    is_cancel_cart as _is_cancel_cart,
+    is_cancel_question as _is_cancel_question,
+    is_cart_only_cancel as _is_cart_only,
+    normalize_cancel_message as _normalize_cancel_message,
+)
+from app.agent.routing_helpers import (
+    is_affirmative_confirmation,
+    is_correction_during_confirmation,
+    wants_confirm_route,
+)
+from app.agent.evaluator import evaluate_order, parse_quantity_edit, resolve_quantity_edit
+from app.agent.order_node import order_node, quantity_before
 from app.agent.router import router_node
 from app.agent.state import (
     DastarkhwanAgentState,
     canonicalize_update,
+    cart_as_payload,
     state_for_node,
 )
 from app.agent.substitution import substitute_item
@@ -44,7 +58,7 @@ _active_sessions: set[str] = set()
 @contextmanager
 def postgres_checkpointer() -> Iterator[PostgresSaver]:
     """Open and initialize the PostgreSQL checkpoint store for the graph lifetime."""
-    with PostgresSaver.from_conn_string(DATABASE_URL) as checkpointer:
+    with PostgresSaver.from_conn_string(DATABASE_URL.replace("postgresql+psycopg://", "postgresql://")) as checkpointer:
         checkpointer.setup()
         yield checkpointer
 
@@ -57,6 +71,79 @@ def graph_config(session_id: str) -> dict[str, dict[str, str]]:
         "configurable": {"thread_id": session_id},
         "metadata": {"thread_id": session_id},
     }
+
+
+def _clear_stuck_handoff_interrupt(graph: Any, config: dict) -> None:
+    """If a prior evaluate→handoff left the thread paused, release it so the customer can continue."""
+    from langgraph.types import Command
+
+    try:
+        snapshot = graph.get_state(config)
+    except Exception:
+        return
+    tasks = getattr(snapshot, "tasks", None) or ()
+    has_interrupt = False
+    for task in tasks:
+        interrupts = getattr(task, "interrupts", None) or ()
+        if interrupts:
+            has_interrupt = True
+            break
+    if not has_interrupt and not getattr(snapshot, "next", None):
+        return
+    if not has_interrupt:
+        return
+    try:
+        values = snapshot.values or {}
+        cart = cart_as_payload(values)
+        # Keep cart + confirmation pending so "yes, confirm" still reaches save.
+        graph.invoke(
+            Command(
+                resume={
+                    "action": "modify",
+                    "cart": cart,
+                    "reply_text": "Continuing with your order.",
+                }
+            ),
+            config=config,
+        )
+    except Exception:
+        # Best-effort; a fresh turn may still succeed after a soft failure.
+        return
+
+
+def build_graph_input(graph: Any, state: DastarkhwanAgentState) -> tuple[dict[str, Any], dict[str, dict[str, str]]]:
+    """Shared input preparation for invoke and stream (session recovery, thread id)."""
+    session_id = state.get("session_id", "")
+    config = graph_config(session_id)
+    snapshot = graph.get_state(config)
+    prior_values = snapshot.values or {}
+    prior_cart = prior_values.get("cart") or []
+    has_cart_items = bool(
+        prior_cart.get("items") if isinstance(prior_cart, dict) else prior_cart
+    )
+    recoverable = bool(
+        prior_values.get("session_id") == session_id
+        and not prior_values.get("order_id")
+        and has_cart_items
+    )
+    reconnect_event = recoverable and session_id not in _active_sessions
+    input_state = {**state, "reconnect_event": reconnect_event}
+    return input_state, config
+
+
+def stream_graph_nodes(
+    graph: Any,
+    state: DastarkhwanAgentState,
+) -> Iterator[tuple[str, Any]]:
+    """Yield ``("node", node_name)`` then ``("final", state_values)``."""
+    input_state, config = build_graph_input(graph, state)
+    session_id = state.get("session_id", "")
+    for chunk in graph.stream(input_state, config=config, stream_mode="updates"):
+        for node_name in chunk:
+            yield ("node", node_name)
+    final = graph.get_state(config).values or {}
+    _active_sessions.add(session_id)
+    yield ("final", final)
 
 
 def invoke_graph(
@@ -75,14 +162,7 @@ def invoke_graph(
         _active_sessions.add(session_id)
         return result
 
-    snapshot = graph.get_state(config)
-    prior_values = snapshot.values or {}
-    recoverable = bool(
-        prior_values.get("session_id") == session_id
-        and not prior_values.get("order_id")
-    )
-    reconnect_event = recoverable and session_id not in _active_sessions
-    input_state = {**state, "reconnect_event": reconnect_event}
+    input_state, config = build_graph_input(graph, state)
     result = graph.invoke(input_state, config=config)
     _active_sessions.add(session_id)
     return result
@@ -119,6 +199,7 @@ def _capture_user_turn(state: DastarkhwanAgentState) -> dict:
         "customer": state.get("customer") or {"name": None, "phone": None},
         "allergies": state.get("allergies", []),
         "clarification_count": state.get("clarification_count", 0),
+        "status_action": None,
         "handoff_reason": state.get("handoff_reason"),
         "verification": state.get("verification") or {"passed": False, "mismatches": []},
     }
@@ -132,7 +213,7 @@ def _capture_user_turn(state: DastarkhwanAgentState) -> dict:
         customer = dict(update["customer"])
         customer["name"] = name_match.group(1).strip(" '-")
         update["customer"] = customer
-    current_cart = state.get("cart") or {"items": [], "subtotal": 0, "tax": 0, "total": 0}
+    current_cart = cart_as_payload(state)
     update["cart"] = list(current_cart.get("items", []))
     update["cart_totals"] = {
         key: int(current_cart.get(key, 0) or 0)
@@ -146,6 +227,8 @@ def _capture_user_turn(state: DastarkhwanAgentState) -> dict:
                 "cart_totals": {"subtotal": 0, "tax": 0, "total": 0},
                 "needs_confirmation": False,
                 "order_id": None,
+                "order_history_start": max(0, len(transcript) - 1),
+                "clarification_count": 0,
                 "order_status": None,
                 "eta_minutes": None,
                 "verification": {"passed": True, "mismatches": []},
@@ -155,7 +238,20 @@ def _capture_user_turn(state: DastarkhwanAgentState) -> dict:
 
 
 def _route_after_capture(state: DastarkhwanAgentState) -> str:
-    return "recover" if state.get("reconnect_event") else "router"
+    message = state.get("reply_text", "")
+    if _is_cancel_cart(message) or _is_cancel_question(message) or _is_cancel_by_id(message):
+        return "router"
+    # Prefer finishing an in-progress recovery over re-showing "I recovered your cart"
+    # (uvicorn reload clears _active_sessions and would otherwise loop forever).
+    if state.get("recovery_verification_pending"):
+        return "recovery_verify"
+    if state.get("reconnect_event"):
+        msg = state.get("reply_text") or ""
+        if is_affirmative_confirmation(msg):
+            # User already answering (e.g. "yes, confirm") — treat as verify, not a new recover nag.
+            return "recovery_verify"
+        return "recover"
+    return "router"
 
 
 def _format_readback(cart: dict) -> str:
@@ -169,62 +265,130 @@ def _format_readback(cart: dict) -> str:
     return ", ".join(lines) if lines else "Your cart is empty"
 
 
+def _prefers_urdu(state: DastarkhwanAgentState) -> bool:
+    from app.agent.lang_prefs import wants_urdu_reply
+
+    # Honor UI "Agent replies" (reply_language). Do NOT force Urdu just because channel=voice.
+    return wants_urdu_reply(dict(state))
+
+
 def _recover_session_node(state: DastarkhwanAgentState) -> dict:
-    cart = state.get("cart") or {"items": [], "subtotal": 0, "tax": 0, "total": 0}
+    cart = cart_as_payload(state)
+    if not cart.get("items"):
+        return {
+            "reconnect_event": False,
+            "recovered_session": False,
+            "recovery_verification_pending": False,
+        }
+    urdu_mode = _prefers_urdu(state)
+    # Hardcoded recover copy only when the customer has NOT already confirmed.
+    reply_text = (
+        f"آپ کا پچھلا کارٹ بحال کر دیا گیا ہے: {_format_readback(cart)}۔ کل بل {cart.get('total', 0):,} روپے ہے۔ "
+        "براہ کرم تصدیق کریں کہ یہ درست ہے یا بتائیں کہ کیا تبدیل کرنا ہے۔"
+        if urdu_mode
+        else (
+            f"I recovered your cart: {_format_readback(cart)}. The total is "
+            f"Rs {cart.get('total', 0):,}. Please verify that this cart is correct "
+            "or tell me what to change. I won't submit it until you verify it."
+        )
+    )
     return {
         "reconnect_event": False,
         "recovered_session": True,
         "recovery_verification_pending": True,
         "needs_confirmation": False,
-        "reply_text": (
-            f"I recovered your cart: {_format_readback(cart)}. The total is "
-            f"Rs {cart.get('total', 0):,}. Please verify that this cart is correct "
-            "or tell me what to change. I won't submit it until you verify it."
-        ),
+        "handoff": False,
+        "handoff_reason": None,
+        "reply_text": reply_text,
     }
 
 
 def _verify_recovered_cart_node(state: DastarkhwanAgentState) -> dict:
-    message = state.get("reply_text", "").strip().lower()
-    correction_terms = (
-        "change", "remove", "hata", "nikaal", "replace", "instead", "actually",
-        "spicy", "mild", "medium", "add", "also", "aur", "bhi", "wait",
-    )
-    if any(term in message for term in correction_terms):
+    cart = cart_as_payload(state)
+    if not cart.get("items"):
         return {
+            "reconnect_event": False,
+            "recovery_verification_pending": False,
+            "recovered_session": False,
+            "needs_confirmation": False,
+            "interrupted": True,
+        }
+    message = state.get("reply_text", "").strip().lower()
+    urdu_mode = _prefers_urdu(state)
+    if is_correction_during_confirmation(message):
+        return {
+            "reconnect_event": False,
             "recovery_verification_pending": False,
             "recovered_session": False,
             "needs_confirmation": True,
             "interrupted": True,
         }
 
-    affirmative = {"yes", "yeah", "haan", "theek hai", "correct", "sahi hai", "bilkul", "verified"}
-    if message in affirmative or any(message.startswith(f"{word},") for word in affirmative):
-        cart = state.get("cart") or {"items": [], "subtotal": 0, "tax": 0, "total": 0}
+    # "yes" / "yes, please confirm the order" — use shared affirmative helper (not exact-match only).
+    if is_affirmative_confirmation(message):
+        passed = {"passed": True, "mismatches": []}
+        # If they already asked to confirm, place now — don't ask "shall I confirm?" again.
+        if "confirm" in message or "کنفرم" in message or "پکا" in message:
+            return {
+                "reconnect_event": False,
+                "recovery_verification_pending": False,
+                "recovered_session": False,
+                "needs_confirmation": False,
+                "order_status": "placed",
+                "verification": passed,
+                "evaluation": passed,
+                "handoff": False,
+                "handoff_reason": None,
+                "reply_text": (
+                    "آرڈر محفوظ کیا جا رہا ہے…"
+                    if urdu_mode
+                    else "Placing your order now…"
+                ),
+            }
+        reply_text = (
+            f"شکریہ، آپ کا کارٹ تصدیق شدہ ہے: {_format_readback(cart)}۔ کل بل {cart.get('total', 0):,} روپے ہے۔ کیا میں آرڈر کنفرم کر دوں؟"
+            if urdu_mode
+            else (
+                f"Thanks, I have the verified cart: {_format_readback(cart)}. "
+                f"Total is Rs {cart.get('total', 0):,}. Shall I confirm this order?"
+            )
+        )
         return {
+            "reconnect_event": False,
             "recovery_verification_pending": False,
             "recovered_session": False,
             "needs_confirmation": True,
-            "reply_text": (
-                f"Thanks, I have the verified cart: {_format_readback(cart)}. "
-                f"Total is Rs {cart.get('total', 0):,}. Shall I confirm this order?"
-            ),
+            "verification": passed,
+            "evaluation": passed,
+            "handoff": False,
+            "handoff_reason": None,
+            "reply_text": reply_text,
         }
 
-    cart = state.get("cart") or {"items": [], "subtotal": 0, "tax": 0, "total": 0}
-    return {
-        "recovered_session": True,
-        "recovery_verification_pending": True,
-        "needs_confirmation": False,
-        "reply_text": (
+    reply_text = (
+        f"براہ کرم بحال شدہ کارٹ کی تصدیق کریں: {_format_readback(cart)}۔ کل بل {cart.get('total', 0):,} روپے ہے۔ "
+        "اگر درست ہے تو ہاں کہیں یا تبدیلی بتائیں۔"
+        if urdu_mode
+        else (
             f"Please verify the recovered cart: {_format_readback(cart)}. "
             f"Total is Rs {cart.get('total', 0):,}. Say yes if it is correct, "
             "or tell me what to change."
-        ),
+        )
+    )
+    return {
+        "reconnect_event": False,
+        "recovered_session": True,
+        "recovery_verification_pending": True,
+        "needs_confirmation": False,
+        "reply_text": reply_text,
     }
 
 
 def _route_after_recovery_verification(state: DastarkhwanAgentState) -> str:
+    if state.get("order_status") == "placed" and cart_as_payload(state).get("items"):
+        return "save"
+    if not cart_as_payload(state).get("items"):
+        return "router"
     return "barge_in" if state.get("interrupted") else "finish"
 
 
@@ -246,6 +410,7 @@ def _verifier_node(state: DastarkhwanAgentState, db: Session) -> dict:
     evaluation = result.get("evaluation", {})
     return {
         **result,
+        **({"clarification_count": 0} if evaluation.get("passed") else {}),
         "evaluation": {
             "passed": evaluation.get("passed", False),
             "mismatches": evaluation.get("mismatches", []),
@@ -264,20 +429,44 @@ def _substitution_node(state: DastarkhwanAgentState, db: Session) -> dict:
         allergies=state.get("allergies", []),
     )
     if options:
+        urdu_mode = _prefers_urdu(state)
         options_text = "; ".join(
             f"{option['name']} (Rs {option['price']:,})" for option in options
         )
         if state.get("substitution_reason") == "allergy":
-            reply_text = (f"{state.get('pending_item', 'That item')} may contain an allergen you mentioned. "
-                          f"These allergy-safe options are available: {options_text}. Which should I add?")
+            reply_text = (
+                f"{state.get('pending_item', 'یہ ڈش')} میں الرجی والا جزو موجود ہو سکتا ہے۔ "
+                f"یہ محفوظ متبادل دستیاب ہیں: {options_text}۔ ان میں سے کون سا شامل کروں؟"
+                if urdu_mode
+                else (
+                    f"{state.get('pending_item', 'That item')} may contain an allergen you mentioned. "
+                    f"These allergy-safe options are available: {options_text}. Which should I add?"
+                )
+            )
         else:
-            reply_text = (f"Yeh item available nahi hai. Aap in mein se chun sakte hain: "
-                          f"{options_text}. Kis option ko add karoon?")
+            reply_text = (
+                f"معذرت، یہ ڈش اس وقت دستیاب نہیں ہے۔ آپ ان میں سے منتخب کر سکتے ہیں: "
+                f"{options_text}۔ کس آپشن کو شامل کروں؟"
+                if urdu_mode
+                else (
+                    f"Yeh item available nahi hai. Aap in mein se chun sakte hain: "
+                    f"{options_text}. Kis option ko add karoon?"
+                )
+            )
     else:
+        urdu_mode = _prefers_urdu(state)
         if state.get("substitution_reason") == "allergy":
-            reply_text = "I couldn't find an allergy-safe substitute. Please choose another menu item."
+            reply_text = (
+                "معذرت، کوئی الرجی سے محفوظ متبادل نہیں ملا۔ براہ کرم کوئی اور ڈش منتخب کریں۔"
+                if urdu_mode
+                else "I couldn't find an allergy-safe substitute. Please choose another menu item."
+            )
         else:
-            reply_text = "Yeh item available nahi hai aur abhi koi munasib alternative nahi mila."
+            reply_text = (
+                "معذرت، یہ ڈش دستیاب نہیں ہے اور اس وقت کوئی متبادل بھی موجود نہیں۔"
+                if urdu_mode
+                else "Yeh item available nahi hai aur abhi koi munasib alternative nahi mila."
+            )
     return {"substitution_options": options, "reply_text": reply_text,
             "needs_confirmation": False, "sold_out_item_id": None, "substitution_reason": None}
 
@@ -305,6 +494,40 @@ def _barge_in_node(state: DastarkhwanAgentState, db: Session) -> dict:
         }
         for row in menu_rows
     }
+
+    # A quantity SET is different from adding more items. Handle it before the
+    # legacy barge-in parser, independent of the LLM's intent classification.
+    edit = parse_quantity_edit(message)
+    if edit is not None:
+        resolved = resolve_quantity_edit(edit, menu_rows)
+        def unchanged(reply: str) -> dict:
+            return {"cart": cart, "needs_confirmation": bool(cart.get("items")),
+                    "interrupted": False, "reply_text": reply}
+        if resolved is None:
+            return unchanged("Which existing menu item would you like to change?")
+        item_id, qty = resolved
+        indices = [i for i, line in enumerate(cart.get("items", []))
+                   if line.get("item_id") == item_id]
+        if len(indices) != 1:
+            return unchanged("Please specify one existing cart item to change.")
+        if not 1 <= qty <= 20:
+            return unchanged("Please choose a quantity from 1 to 20, or ask staff for a larger order.")
+        row = next(r for r in menu_rows if r.id == item_id)
+        if not row.available:
+            return unchanged(f"{row.name} is currently unavailable. Your cart has not changed.")
+        updated = update_cart(cart, item_index=indices[0], qty=qty,
+                              menu_items_dict=menu_items,
+                              allergies=state.get("allergies", []))
+        if not updated.get("evaluation", {}).get("passed", False):
+            return unchanged("That quantity could not be applied because of an order limit or cart validation. Your cart has not changed.")
+        updated = calculate_total(updated, db)
+        eta = estimate_eta(updated.get("items", []), db)
+        return {"cart": updated, "needs_confirmation": True, "interrupted": False,
+                "eta_minutes": eta, "clarification_count": 0,
+                "reply_text": f"Updated order: {_format_readback(updated)}. Total is Rs {updated['total']:,} including tax, about {eta} minutes. Shall I confirm this order?"}
+
+    if _prefers_order_over_barge_in(state):
+        return order_node({**state, "interrupted": False}, db)
 
     # Apply a quantity correction to an existing line before processing any
     # additional item in the same utterance.
@@ -380,29 +603,33 @@ def _barge_in_node(state: DastarkhwanAgentState, db: Session) -> dict:
                 mentioned_lines.append(index)
         if len(mentioned_lines) == 1:
             target_index = mentioned_lines[0]
-        elif len(items) == 1:
+        elif len(items) == 1 and not matched_item:
             target_index = 0
 
     qty_match = re.search(r"\b(\d+)\b", lowered)
     if qty_match:
         new_qty = int(qty_match.group(1))
-    elif re.search(r"\b(ek|aik|one)\b", lowered):
+    elif re.search(r"\b(ek|aik|one)\b", lowered) or "ایک" in lowered:
         new_qty = 1
-    elif re.search(r"\b(two)\b", lowered):
+    elif re.search(r"\b(two)\b", lowered) or "دو" in lowered:
         new_qty = 2
+    elif "تین" in lowered:
+        new_qty = 3
+    elif "چار" in lowered:
+        new_qty = 4
     else:
-        new_qty = None
+        new_qty = quantity_before(lowered, default=None)
 
     spice_level = None
-    if "spicy" in lowered or "tez mirch" in lowered:
+    if "spicy" in lowered or "tez mirch" in lowered or "تیز مرچ" in lowered:
         spice_level = "spicy"
-    elif "mild" in lowered or "kam mirch" in lowered or "not spicy" in lowered:
+    elif "mild" in lowered or "kam mirch" in lowered or "not spicy" in lowered or "کم مرچ" in lowered or "ہلکی مرچ" in lowered:
         spice_level = "mild"
-    elif "medium" in lowered:
+    elif "medium" in lowered or "درمیانی" in lowered:
         spice_level = "medium"
 
-    remove_item = bool(re.search(r"\b(remove|hata|nikaal|cancel)\b", lowered))
-    correction_words = ("wait", "actually", "instead", "nahi", "nahin", "no", "change", "replace")
+    remove_item = bool(re.search(r"\b(remove|hata|nikaal|cancel)\b", lowered) or any(w in lowered for w in ("ہٹا", "نکال", "ختم")))
+    correction_words = ("wait", "actually", "instead", "nahi", "nahin", "no", "change", "replace", "نہیں", "بدل", "رکو", "بجائے")
     is_replacement = any(word in lowered for word in correction_words)
 
     if target_index is not None and matched_item and matched_item.id != items[target_index].get("item_id") and is_replacement:
@@ -480,17 +707,20 @@ def _save_order_node(
     state: DastarkhwanAgentState,
     db: Session,
 ) -> dict:
-    evaluation = state.get("evaluation", {})
+    evaluation = state.get("evaluation") or state.get("verification") or {}
     if evaluation.get("passed") is not True:
         raise ValueError("Refusing to save an order that has not passed verification")
 
-    cart = state.get("cart") or {}
+    cart = cart_as_payload(state)
     items = cart.get("items", [])
     if not items:
         raise ValueError("Refusing to save an empty cart")
+    validation = verifier_node({**state, "cart": cart}, db).get("evaluation", {})
+    if not validation.get("passed"):
+        raise ValueError("Refusing to save an invalid cart")
 
     order_id = f"ord_{uuid4().hex[:12]}"
-    eta_minutes = state.get("eta_minutes")
+    eta_minutes = state.get("eta_minutes") or 25
     created_at = datetime.now(timezone.utc).isoformat()
     status = "scheduled" if state.get("scheduled_for") else "placed"
     order = OrderModel(
@@ -533,10 +763,35 @@ def _save_order_node(
     deduct_order_inventory(order, db)
     db.commit()
 
+    urdu_mode = _prefers_urdu(state)
+    pickup = ""
+    if state.get("scheduled_for"):
+        when = datetime.fromisoformat(state["scheduled_for"])
+        pickup = (
+            f" پک اپ {when.strftime('%A, %B %d at %I:%M %p')}، کوڈ {state.get('pickup_code', 'pending')}۔"
+            if urdu_mode
+            else f" Pickup {when.strftime('%A, %B %d at %I:%M %p')}, code {state.get('pickup_code', 'pending')}."
+        )
+    reply = (
+        f"آپ کا آرڈر کنفرم ہو گیا ہے! آرڈر نمبر {order_id}، کل بل {cart.get('total', 0):,} روپے، "
+        f"تقریباً {eta_minutes} منٹ میں تیار۔{pickup}"
+        if urdu_mode
+        else (
+            f"Your order is confirmed! Order ID {order_id}. "
+            f"Total Rs {cart.get('total', 0):,}. Ready in about {eta_minutes} minutes.{pickup}"
+        )
+    )
+
     return {
         "order_id": order_id,
         "order_status": status,
         "needs_confirmation": False,
+        "handoff": False,
+        "handoff_reason": None,
+        "cart": [],
+        "cart_totals": {"subtotal": 0, "tax": 0, "total": 0},
+        "reply_text": reply,
+        "last_order_id": order_id,
     }
 
 
@@ -546,9 +801,26 @@ def _handoff_for_customer_request(state: DastarkhwanAgentState, db: Session) -> 
     return handoff_node({**state, "handoff_reason": "customer_request"}, db)
 
 
-def _unsupported_intent_node(_: DastarkhwanAgentState) -> dict:
+def _greeting_node(state: DastarkhwanAgentState) -> dict:
+    urdu_mode = _prefers_urdu(state)
     return {
-        "reply_text": "I can help place an order right now. What would you like to order?",
+        "reply_text": (
+            "السلام علیکم! دسترخوان اے آئی میں خوش آمدید۔ آج آپ کیا آرڈر کرنا پسند کریں گے؟"
+            if urdu_mode
+            else "Assalam-o-alaikum! Welcome to Dastarkhwan AI. What would you like to order today?"
+        ),
+        "needs_confirmation": False,
+    }
+
+
+def _unsupported_intent_node(state: DastarkhwanAgentState) -> dict:
+    urdu_mode = _prefers_urdu(state)
+    return {
+        "reply_text": (
+            "میں ابھی آپ کا آرڈر لینے میں مدد کر سکتا ہوں۔ آپ کیا آرڈر کرنا چاہیں گے؟"
+            if urdu_mode
+            else "I can help place an order right now. What would you like to order?"
+        ),
         "needs_confirmation": False,
     }
 
@@ -623,16 +895,48 @@ def _cart_node(state: DastarkhwanAgentState, db: Session) -> dict:
 
 
 def _status_node(state: DastarkhwanAgentState, db: Session) -> dict:
-    order_match = re.search(r"\bord_[a-zA-Z0-9]+\b", state.get("reply_text", ""))
-    order_id = order_match.group(0) if order_match else state.get("last_order_id")
+    message = state.get("reply_text", "")
+    order_match = re.search(r"\bord_[a-zA-Z0-9]+\b", message)
+    order_id = order_match.group(0) if order_match else state.get("last_order_id") or state.get("order_id")
+    if _is_cancel_question(message):
+        return {
+            "reply_text": "Do you want to cancel your order? Say 'cancel it' or 'yes' to confirm.",
+            "needs_confirmation": bool(state.get("needs_confirmation")),
+        }
+    if _is_cancel_cart(message) and _is_cart_only(message):
+        return {"reply_text": "Your pending cart is already empty. No placed order was cancelled.", "needs_confirmation": False}
+    explicit_cancel = _is_cancel_cart(message) or _is_cancel_by_id(message)
+    if explicit_cancel:
+        # A pending cart and a placed order are different. Never cancel a
+        # placed order while an unrelated pending cart is being edited.
+        cart = state.get("cart") or {}
+        has_placed = bool(state.get("last_order_id") or state.get("order_id"))
+        if cart.get("items") and not order_id and not has_placed:
+            return {
+                "reply_text": "You have a pending cart. Say 'clear cart' to empty it, or share an order ID to cancel a placed order.",
+                "needs_confirmation": bool(state.get("needs_confirmation")),
+            }
+        if not order_id:
+            return {"reply_text": "There is no pending cart. Please share the order ID of the placed order you want to cancel.", "needs_confirmation": False}
+        result, status_code = cancel_order(order_id, db, session_id=state.get("session_id"))
+        if status_code == 200:
+            return {"reply_text": f"Order {order_id} is cancelled.",
+                    "cart": {"items": [], "subtotal": 0, "tax": 0, "total": 0},
+                    "order_id": order_id, "last_order_id": order_id,
+                    "order_status": "cancelled", "needs_confirmation": False,
+                    "eta_minutes": None, "scheduled_for": None,
+                    "start_preparing_at": None, "pickup_code": None,
+                    "clarification_count": 0, "status_action": None}
+        return {"reply_text": result.get("error", "I could not cancel that order."), "needs_confirmation": False}
+    # A model classification alone must not authorize cancellation.
+    if state.get("status_action") == "cancel":
+        return {
+            "reply_text": "Say 'cancel it' or 'cancel my order' and I will cancel your last placed order.",
+            "needs_confirmation": bool(state.get("needs_confirmation")),
+        }
     if not order_id:
         return {"reply_text": "Please share your order ID so I can check or cancel it.", "needs_confirmation": False}
-    if state.get("status_action") == "cancel":
-        result, status_code = cancel_order(order_id, db)
-        if status_code == 200:
-            return {"reply_text": f"Order {order_id} is cancelled.", "needs_confirmation": False}
-        return {"reply_text": result.get("error", "I could not cancel that order."), "needs_confirmation": False}
-    result, status_code = get_order_status(order_id, db)
+    result, status_code = get_order_status(order_id, db, session_id=state.get("session_id"))
     if status_code != 200:
         return {"reply_text": result.get("error", "I could not find that order."), "needs_confirmation": False}
     return {"reply_text": f"Order {order_id} is {result['status']}." +
@@ -640,24 +944,87 @@ def _status_node(state: DastarkhwanAgentState, db: Session) -> dict:
             "needs_confirmation": False}
 
 
+def _prefers_order_over_barge_in(state: DastarkhwanAgentState) -> bool:
+    """New items / drink questions during confirmation go to order_node, not regex-only barge_in."""
+    plan_intent = (state.get("llm_plan") or {}).get("intent")
+    if plan_intent in ("cart_action", "menu_question", "clarify"):
+        return True
+    msg = state.get("reply_text", "").lower()
+    if re.search(r"بوتل|bottle|drink|مشروب|بھی|ایڈ|ڈال|add", msg):
+        return True
+    if re.search(r"\b(pepsi|coke|coca|7up|seven|sprite|fanta|پیپسی|کوک|سیون)\b", msg):
+        return True
+    if re.search(
+        r"\b(person\s*\d+|change|actually|instead|remove|without|no\s+mayo|hata|nikaal|nahi|nahin|wait)\b",
+        msg,
+    ) or any(w in msg for w in ("بدل", "ہٹا", "نکال", "نہیں", "رکو", "بجائے", "کم مرچ", "تیز مرچ")):
+        return False
+    return False
+
+
+def _cancel_cart_node(state: DastarkhwanAgentState) -> dict:
+    return {"cart": {"items": [], "subtotal": 0, "tax": 0, "total": 0},
+            "needs_confirmation": False, "order_status": None, "eta_minutes": None,
+            "pending_item": None, "sold_out_item_id": None, "substitution_reason": None,
+            "scheduled_for": None, "pickup_code": None, "start_preparing_at": None,
+            "recovery_verification_pending": False, "recovered_session": False,
+            "clarification_count": 0, "interrupted": False,
+            "order_history_start": len(state.get("messages", [])),
+            "reply_text": "Your pending cart has been cancelled. No order was placed."}
+
+
 def _route_after_router(state: DastarkhwanAgentState) -> str:
-    if state.get("recovery_verification_pending"):
+    message = state.get("reply_text", "").lower()
+    intent = state.get("intent")
+    cart = state.get("cart") or []
+    if _is_cancel_question(message):
+        return "status"
+    if _is_cancel_cart(message):
+        if (cart.get("items") if isinstance(cart, dict) else cart) and not state.get("order_id"):
+            return "cancel_cart"
+        return "status"
+    if _is_cancel_by_id(message):
+        return "status"
+    if state.get("recovery_verification_pending") and cart:
         return "recovery_verify"
-    if state.get("interrupted") and state.get("needs_confirmation"):
+    if cart_as_payload(state).get("items") and is_explicit_confirmation(message):
+        return "confirm"
+    if cart_as_payload(state).get("items") and parse_quantity_edit(message) is not None:
         return "barge_in"
+    additive = re.search(r"\b(?:add|shamil)\b|ایڈ|شامل", message)
+    other_request = re.search(r"\b(?:staff|human|manager|complaint|reserve|reservation|booking|book|table|cancel|remove|replace|instead|without|change|not|no|nahi|nahin|mat)\b|اسٹاف|عملہ|انسان|شکایت|میز|ٹیبل|کینسل|ہٹا|نکال|نہیں", message)
+    if cart_as_payload(state).get("items") and additive and not other_request:
+        return "order"
+    if state.get("intent") == "menu_question":
+        return "order"
+    if state.get("interrupted") and state.get("needs_confirmation"):
+        return "order" if _prefers_order_over_barge_in(state) else "barge_in"
     if state.get("interrupted"):
         return "order"
-    if state.get("intent") == "cart":
-        return "cart"
-    if state.get("intent") == "advance_pickup":
+    if intent in ("cart", "complaint", "booking", "menu", "status", "analytics"):
+        return {"complaint": "handoff"}.get(intent, intent)
+    if intent == "advance_pickup":
         return "order"
-    if state.get("needs_confirmation") and re.search(
-        r"\b(person\s*\d+|change|actually|instead|remove|without|no\s+mayo|hata|nikaal|nahi|nahin|wait)\b",
-        state.get("reply_text", "").lower(),
+    lowered_msg = state.get("reply_text", "").lower()
+    if state.get("needs_confirmation") and (
+        re.search(
+            r"\b(person\s*\d+|change|actually|instead|remove|without|no\s+mayo|hata|nikaal|nahi|nahin|wait)\b",
+            lowered_msg,
+        )
+        or any(w in lowered_msg for w in ("بدل", "ہٹا", "نکال", "نہیں", "رکو", "بجائے", "کم مرچ", "تیز مرچ"))
     ):
-        return "barge_in"
+        return "order" if _prefers_order_over_barge_in(state) else "barge_in"
     if state.get("needs_confirmation"):
+        if state.get("intent") in ("order", "menu_question"):
+            return "order"
+        if _prefers_order_over_barge_in(state):
+            return "order"
         return "confirm"
+    # Explicit confirm intent with a cart (e.g. after clearing a stuck handoff).
+    if state.get("intent") == "confirm" and cart_as_payload(state).get("items"):
+        return "confirm"
+    if state.get("intent") == "greeting":
+        return "greeting"
     if state.get("intent") == "complaint":
         return "handoff"
     if state.get("intent") == "booking":
@@ -678,7 +1045,7 @@ def _route_after_tools(state: DastarkhwanAgentState) -> str:
         return "handoff"
     if state.get("sold_out_item_id"):
         return "substitution"
-    if not state.get("needs_confirmation") or not state.get("cart"):
+    if not state.get("needs_confirmation") or not cart_as_payload(state).get("items"):
         return "finish"
     return "verifier"
 
@@ -694,11 +1061,15 @@ def _route_after_clarify(state: DastarkhwanAgentState) -> str:
 
 
 def _route_after_confirm(state: DastarkhwanAgentState) -> str:
+    if state.get("order_status") == "placed" and cart_as_payload(state).get("items"):
+        return "save"
     return "evaluate" if state.get("order_status") == "placed" else "finish"
 
 
 def _route_after_evaluate(state: DastarkhwanAgentState) -> str:
-    if (state.get("verification") or {}).get("passed") is True:
+    # Prefer the just-computed evaluation; fall back to verification for older checkpoints.
+    evaluation = state.get("evaluation") or state.get("verification") or {}
+    if evaluation.get("passed") is True and not state.get("handoff"):
         return "save"
     return "handoff"
 
@@ -716,17 +1087,19 @@ def build_graph(
     workflow.add_node("capture_user", _adapt_node(_capture_user_turn))
     workflow.add_node("recover", _adapt_node(_recover_session_node))
     workflow.add_node("recovery_verify", _adapt_node(_verify_recovered_cart_node))
-    workflow.add_node("router", _adapt_node(router_node))
+    workflow.add_node("router", _using_db(db_session_factory, router_node))
     workflow.add_node("order", _using_db(db_session_factory, order_node))
     workflow.add_node("barge_in", _using_db(db_session_factory, _barge_in_node))
     workflow.add_node("tools", _using_db(db_session_factory, _tools_node))
     workflow.add_node("verifier", _using_db(db_session_factory, _verifier_node))
     workflow.add_node("clarify", _adapt_node(clarify_node))
     workflow.add_node("substitution", _using_db(db_session_factory, _substitution_node))
+    workflow.add_node("cancel_cart", _adapt_node(_cancel_cart_node))
     workflow.add_node("confirm", _adapt_node(confirm_node))
     workflow.add_node("evaluate", _using_db(db_session_factory, evaluate_order))
     workflow.add_node("save", _using_db(db_session_factory, _save_order_node))
     workflow.add_node("handoff", _using_db(db_session_factory, _handoff_for_customer_request))
+    workflow.add_node("greeting", _adapt_node(_greeting_node))
     workflow.add_node("unsupported", _adapt_node(_unsupported_intent_node))
     workflow.add_node("booking", _using_db(db_session_factory, _booking_node))
     workflow.add_node("analytics", _using_db(db_session_factory, _analytics_query_node))
@@ -739,7 +1112,7 @@ def build_graph(
     workflow.add_conditional_edges(
         "capture_user",
         _route_after_capture,
-        {"recover": "recover", "router": "router"},
+        {"recover": "recover", "recovery_verify": "recovery_verify", "router": "router"},
     )
     workflow.add_edge("recover", "finish")
     workflow.add_conditional_edges(
@@ -749,14 +1122,17 @@ def build_graph(
             "order": "order",
             "barge_in": "barge_in",
             "confirm": "confirm",
+            "cancel_cart": "cancel_cart",
             "recovery_verify": "recovery_verify",
             "handoff": "handoff",
+            "greeting": "greeting",
             "unsupported": "unsupported",
             "booking": "booking",
             "analytics": "analytics",
             "menu": "menu",
             "cart": "cart",
             "status": "status",
+            "menu_question": "order",
         },
     )
     workflow.add_edge("order", "tools")
@@ -764,7 +1140,7 @@ def build_graph(
     workflow.add_conditional_edges(
         "recovery_verify",
         _route_after_recovery_verification,
-        {"barge_in": "barge_in", "finish": "finish"},
+        {"barge_in": "barge_in", "router": "router", "finish": "finish", "save": "save"},
     )
     workflow.add_conditional_edges(
         "tools",
@@ -787,8 +1163,10 @@ def build_graph(
         {"evaluate": "evaluate", "finish": "finish"},
     )
     workflow.add_conditional_edges("evaluate", _route_after_evaluate, {"save": "save", "handoff": "handoff"})
+    workflow.add_edge("cancel_cart", "finish")
     workflow.add_edge("save", "finish")
     workflow.add_edge("substitution", "finish")
+    workflow.add_edge("greeting", "finish")
     workflow.add_edge("unsupported", "finish")
     workflow.add_edge("booking", "finish")
     workflow.add_edge("analytics", "finish")

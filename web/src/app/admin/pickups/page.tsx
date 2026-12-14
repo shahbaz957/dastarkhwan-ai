@@ -17,6 +17,9 @@ type Pickup = Awaited<
 
 const PICKUP_NEXT: Record<string, { next: string; label: string }> = {
   scheduled: { next: "preparing", label: "Start Preparing" },
+  due_soon: { next: "preparing", label: "Start Preparing" },
+  placed: { next: "accepted", label: "Accept Pickup" },
+  accepted: { next: "preparing", label: "Start Preparing" },
   preparing: { next: "ready_for_pickup", label: "Ready for Pickup" },
   ready_for_pickup: { next: "picked_up", label: "Mark Picked Up" },
 };
@@ -194,13 +197,15 @@ export default function AdvancePickupsPage() {
                       >
                         Cancel
                       </button>
-                      <button
-                        onClick={() => changeStatus(p.order_id, "no_show")}
-                        disabled={updatingId === p.order_id}
-                        className="admin-btn-secondary text-sm"
-                      >
-                        No-Show
-                      </button>
+                      {["scheduled", "due_soon", "ready_for_pickup"].includes(p.status) && (
+                        <button
+                          onClick={() => changeStatus(p.order_id, "no_show")}
+                          disabled={updatingId === p.order_id}
+                          className="admin-btn-secondary text-sm"
+                        >
+                          No-Show
+                        </button>
+                      )}
                     </div>
                   </div>
                 </article>

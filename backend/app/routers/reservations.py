@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app.auth import require_admin
 from app.db import get_db
 from app.models import ReservationModel
 from app.tools.booking import book_table
@@ -50,7 +51,7 @@ def create_reservation(
     return result
 
 
-@router.get("/admin/reservations")
+@router.get("/admin/reservations", dependencies=[Depends(require_admin)])
 def list_reservations(db: Session = Depends(get_db)) -> dict[str, Any]:
     reservations = db.query(ReservationModel).order_by(ReservationModel.starts_at.asc()).all()
     return {
@@ -68,3 +69,70 @@ def list_reservations(db: Session = Depends(get_db)) -> dict[str, Any]:
             for reservation in reservations
         ]
     }
+
+
+class ReservationPatch(BaseModel):
+    status: str | None = None
+    date: str | None = None
+    time: str | None = None
+    party_size: int | None = None
+
+
+@router.patch("/admin/reservations/{reservation_id}", dependencies=[Depends(require_admin)])
+def patch_reservation(
+    reservation_id: str,
+    payload: ReservationPatch,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    reservation = (
+        db.query(ReservationModel)
+        .filter(ReservationModel.reservation_id == reservation_id)
+        .first()
+    )
+    if reservation is None:
+        raise HTTPException(status_code=404, detail="Reservation not found")
+
+    patch = payload.dict(exclude_unset=True)
+    if "status" in patch and patch["status"] is not None:
+        if patch["status"] not in ("confirmed", "seated", "completed", "cancelled", "no_show"):
+            raise HTTPException(status_code=422, detail="Invalid reservation status")
+        reservation.status = patch["status"]
+    if "date" in patch and patch["date"]:
+        reservation.date = patch["date"]
+    if "time" in patch and patch["time"]:
+        reservation.time = patch["time"]
+    if "party_size" in patch and patch["party_size"] is not None:
+        if patch["party_size"] < 1:
+            raise HTTPException(status_code=422, detail="party_size must be at least 1")
+        reservation.party_size = patch["party_size"]
+    if "date" in patch or "time" in patch:
+        reservation.starts_at = f"{reservation.date}T{reservation.time}:00"
+    db.commit()
+    db.refresh(reservation)
+    return {
+        "reservation_id": reservation.reservation_id,
+        "name": reservation.name,
+        "phone_masked": reservation.phone_masked,
+        "date": reservation.date,
+        "time": reservation.time,
+        "starts_at": reservation.starts_at,
+        "party_size": reservation.party_size,
+        "status": reservation.status,
+    }
+
+
+@router.delete("/admin/reservations/{reservation_id}", dependencies=[Depends(require_admin)])
+def delete_reservation(
+    reservation_id: str,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    reservation = (
+        db.query(ReservationModel)
+        .filter(ReservationModel.reservation_id == reservation_id)
+        .first()
+    )
+    if reservation is None:
+        raise HTTPException(status_code=404, detail="Reservation not found")
+    db.delete(reservation)
+    db.commit()
+    return {"ok": True, "reservation_id": reservation_id}

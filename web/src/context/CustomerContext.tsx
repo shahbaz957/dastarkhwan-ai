@@ -6,9 +6,31 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import * as api from "@/lib/api";
+import {
+  readVoiceInputLang,
+  readVoiceOutputLang,
+  toApiSpeechLang,
+} from "@/features/voice/languagePrefs";
+import {
+  appendStreamingTtsChunk,
+  beginStreamingTts,
+  cancelStreamingTts,
+  endStreamingTts,
+} from "@/features/voice/ttsStream";
+import {
+  appendSyncedChunkAudio,
+  beginSyncedChunk,
+  cancelSyncedChunkTts,
+  endSyncedChunk,
+  waitSyncedChunkPlayback,
+} from "@/features/voice/syncedChunkTts";
+import { speakText } from "@/features/voice/tts";
+import { cancelQueuedSpeech, speakTextQueued } from "@/features/voice/ttsQueue";
+import { sendChatWebSocket, type AgentActivityStep } from "@/lib/chatWs";
 import type {
   Cart,
   ChatMessage,
@@ -49,7 +71,11 @@ interface CustomerContextValue {
   messages: ChatMessage[];
   chatLoading: boolean;
   chatError: string | null;
+  agentSteps: AgentActivityStep[];
+  agentTurnStartedAt: number | null;
+  voiceActivityPhase: "idle" | "preparing" | "playing";
   lastReplyText: string | null;
+  lastReplySeq: number;
 
   needsConfirmation: boolean;
   handoffActive: boolean;
@@ -83,6 +109,7 @@ interface CustomerContextValue {
     opts?: { interrupted?: boolean }
   ) => Promise<void>;
   confirmCurrentOrder: () => Promise<OrderConfirmResponse | null>;
+  startOrderEdit: (orderId: string) => Promise<void>;
   confirmLoading: boolean;
   confirmError: string | null;
 
@@ -109,6 +136,7 @@ function generateSessionId(): string {
 export function CustomerProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const [sessionId, setSessionId] = useState<string>("");
+  const currentSession = useRef("");
 
   const [menu, setMenu] = useState<MenuItem[]>([]);
   const [menuLoading, setMenuLoading] = useState<boolean>(true);
@@ -116,9 +144,31 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
 
   const [cart, setCart] = useState<Cart>(EMPTY_CART);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const chatInFlight = useRef(false);
+  const confirmInFlight = useRef(false);
   const [chatLoading, setChatLoading] = useState<boolean>(false);
   const [chatError, setChatError] = useState<string | null>(null);
+  const [agentSteps, setAgentSteps] = useState<AgentActivityStep[]>([]);
+  const [agentTurnStartedAt, setAgentTurnStartedAt] = useState<number | null>(
+    null
+  );
+  const [voiceActivityPhase, setVoiceActivityPhase] = useState<
+    "idle" | "preparing" | "playing"
+  >("idle");
+
+  const upsertAgentStep = useCallback((step: AgentActivityStep) => {
+    setAgentSteps((prev) => {
+      const idx = prev.findIndex((s) => s.id === step.id);
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = step;
+        return next;
+      }
+      return [...prev, step];
+    });
+  }, []);
   const [lastReplyText, setLastReplyText] = useState<string | null>(null);
+  const [lastReplySeq, setLastReplySeq] = useState<number>(0);
 
   const [needsConfirmation, setNeedsConfirmation] = useState<boolean>(false);
   const [handoffActive, setHandoffActive] = useState<boolean>(false);
@@ -146,6 +196,7 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
         sid = generateSessionId();
         localStorage.setItem(STORAGE_KEYS.sessionId, sid);
       }
+      currentSession.current = sid;
       setSessionId(sid);
 
       const savedCart = localStorage.getItem(STORAGE_KEYS.cart);
@@ -164,7 +215,10 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
 
       const savedOrders = localStorage.getItem(STORAGE_KEYS.orders);
       if (savedOrders) {
-        setTrackedOrders(JSON.parse(savedOrders) as TrackedOrder[]);
+        const parsed = JSON.parse(savedOrders) as TrackedOrder[];
+        setTrackedOrders(
+          parsed.filter((o) => api.isTrackableOrderId(o.order_id))
+        );
       }
 
       const savedPeople = localStorage.getItem(STORAGE_KEYS.people);
@@ -184,6 +238,7 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
       }
     } catch {
       const sid = generateSessionId();
+      currentSession.current = sid;
       setSessionId(sid);
     } finally {
       setHydrated(true);
@@ -250,8 +305,26 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const startFreshSession = useCallback(() => {
+    // Never abandon a request that may be placing an order.
+    if (chatInFlight.current || confirmInFlight.current) return;
+    cancelStreamingTts();
+    cancelSyncedChunkTts();
+    cancelQueuedSpeech();
+    setAgentSteps([]);
+    setAgentTurnStartedAt(null);
+    setVoiceActivityPhase("idle");
     const newSid = generateSessionId();
-    localStorage.setItem(STORAGE_KEYS.sessionId, newSid);
+    currentSession.current = newSid;
+    try {
+      // Reset only session-scoped data; preserve placed order history.
+      localStorage.removeItem(STORAGE_KEYS.cart);
+      localStorage.removeItem(STORAGE_KEYS.messages);
+      localStorage.removeItem(STORAGE_KEYS.meta);
+      localStorage.removeItem(STORAGE_KEYS.people);
+      localStorage.setItem(STORAGE_KEYS.sessionId, newSid);
+    } catch {
+      // The new session can still run in memory if storage is unavailable.
+    }
     setSessionId(newSid);
     setCart(EMPTY_CART);
     setMessages([]);
@@ -265,6 +338,10 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
     setRecoveredSession(false);
     setLastReplyText(null);
     setChatError(null);
+    setConfirmError(null);
+    setPeople(["Person 1"]);
+    setActivePerson(null);
+    setCartOpen(false);
   }, []);
 
   const addPerson = useCallback(
@@ -300,13 +377,25 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
       opts?: { interrupted?: boolean }
     ) => {
       const trimmed = text.trim();
-      if (!trimmed) return;
-
-      const sid = sessionId || generateSessionId();
-      if (!sessionId) {
-        setSessionId(sid);
-        localStorage.setItem(STORAGE_KEYS.sessionId, sid);
+      if (
+        !trimmed ||
+        chatInFlight.current ||
+        confirmInFlight.current ||
+        !sessionId ||
+        sessionId !== currentSession.current ||
+        handoffActive
+      ) {
+        return;
       }
+
+      if (opts?.interrupted) {
+        cancelStreamingTts();
+        cancelSyncedChunkTts();
+        cancelQueuedSpeech();
+      }
+
+      chatInFlight.current = true;
+      const sid = sessionId;
 
       setChatError(null);
       const userMsg: ChatMessage = {
@@ -319,23 +408,31 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
       };
       setMessages((prev) => [...prev, userMsg]);
       setChatLoading(true);
+      setAgentSteps([]);
+      setAgentTurnStartedAt(Date.now());
+      setVoiceActivityPhase("idle");
 
-      try {
-        const res = await api.sendChat({
-          session_id: sid,
-          message: trimmed,
-          channel,
-          ...(opts?.interrupted ? { interrupted: true } : {}),
-        });
+      const chatPayload = {
+        session_id: sid,
+        message: trimmed,
+        channel,
+        ...(opts?.interrupted ? { interrupted: true } : {}),
+        input_language: toApiSpeechLang(readVoiceInputLang()),
+        reply_language: toApiSpeechLang(readVoiceOutputLang()),
+      } as const;
 
+      let streamingAssistId: string | null = null;
+      let usedSyncedChunks = false;
+
+      const applyChatMeta = (res: Awaited<ReturnType<typeof api.sendChat>>) => {
         if (res.session_id && res.session_id !== sid) {
+          currentSession.current = res.session_id;
           setSessionId(res.session_id);
-          localStorage.setItem(STORAGE_KEYS.sessionId, res.session_id);
+          try { localStorage.setItem(STORAGE_KEYS.sessionId, res.session_id); } catch { /* storage unavailable */ }
         }
 
         if (res.cart) {
           setCart(res.cart);
-          // Sync any new person_labels returned by backend into our people list
           const backendLabels = res.cart.items
             .map((i) => i.person_label)
             .filter((l): l is string => Boolean(l));
@@ -358,28 +455,26 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
           setRecoveredSession(true);
         }
 
-        setLastReplyText(res.reply_text);
-
-        const botMsg: ChatMessage = {
-          id: `a_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-          role: "assistant",
-          text: res.reply_text,
-          timestamp: new Date().toISOString(),
-          handoff: res.handoff,
-          handoff_reason: res.handoff_reason,
-          needs_confirmation: res.needs_confirmation,
-          eta_minutes: res.eta_minutes,
-          scheduled_for: res.scheduled_for,
-        };
-        setMessages((prev) => [...prev, botMsg]);
-
-        // If the backend already placed an order during chat
-        if (res.order_id) {
+        if (api.isTrackableOrderId(res.order_id)) {
+          const orderId = res.order_id;
           setTrackedOrders((prev) => {
-            if (prev.some((o) => o.order_id === res.order_id)) return prev;
+            const existing = prev.find((o) => o.order_id === orderId);
+            if (existing) {
+              return prev.map((o) =>
+                o.order_id === orderId
+                  ? {
+                      ...o,
+                      status: res.order_status || o.status,
+                      eta_minutes: res.order_status === "cancelled" ? null : (res.eta_minutes ?? o.eta_minutes),
+                      scheduled_for: res.scheduled_for ?? o.scheduled_for,
+                      pickup_code: res.pickup_code ?? o.pickup_code,
+                    }
+                  : o
+              );
+            }
             return [
               {
-                order_id: res.order_id!,
+                order_id: orderId,
                 status: res.order_status || "placed",
                 eta_minutes: res.eta_minutes ?? null,
                 scheduled_for: res.scheduled_for ?? null,
@@ -390,22 +485,257 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
               ...prev,
             ];
           });
+          if (!res.needs_confirmation) {
+            setNeedsConfirmation(false);
+            setCart(EMPTY_CART);
+            setScheduledFor(null);
+            setScheduledPickerValue("");
+            setPickupCode(null);
+            setHandoffActive(false);
+            setHandoffReason(null);
+          }
         }
+      };
+
+      const applyChatResponse = (res: Awaited<ReturnType<typeof api.sendChat>>) => {
+        applyChatMeta(res);
+        setLastReplyText(res.reply_text);
+        setLastReplySeq((n) => n + 1);
+
+        const meta = {
+          handoff: res.handoff,
+          handoff_reason: res.handoff_reason,
+          needs_confirmation: res.needs_confirmation,
+          eta_minutes: res.eta_minutes,
+          scheduled_for: res.scheduled_for,
+        };
+
+        if (streamingAssistId) {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === streamingAssistId
+                ? { ...m, text: res.reply_text, ...meta }
+                : m
+            )
+          );
+          streamingAssistId = null;
+          return;
+        }
+
+        const botMsg: ChatMessage = {
+          id: `a_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          role: "assistant",
+          text: res.reply_text,
+          timestamp: new Date().toISOString(),
+          ...meta,
+        };
+        setMessages((prev) => [...prev, botMsg]);
+      };
+
+      const clearAgentTurn = () => {
+        if (currentSession.current !== sid) return;
+        cancelStreamingTts();
+        cancelSyncedChunkTts();
+        cancelQueuedSpeech();
+        setAgentSteps([]);
+        setAgentTurnStartedAt(null);
+        setVoiceActivityPhase("idle");
+      };
+
+      const runVoiceReply = (replyText: string, queued = false) => {
+        if (currentSession.current !== sid) return;
+        if (channel !== "voice" || !replyText.trim()) return;
+        const ttsLang = readVoiceOutputLang();
+        setVoiceActivityPhase("preparing");
+        const onStartPlay = () => setVoiceActivityPhase("playing");
+        const play = queued
+          ? speakTextQueued(replyText, ttsLang, { onStartPlay })
+          : speakText(replyText, ttsLang, { onStartPlay });
+        void play.then(() => setVoiceActivityPhase("playing")).finally(clearAgentTurn);
+      };
+
+      try {
+        let res: Awaited<ReturnType<typeof api.sendChat>>;
+
+        let usedWsTts = false;
+        let wsTtsFailed = false;
+        let lastTtsOkIndex = -1;
+        if (!api.USE_MOCKS) {
+          try {
+            res = await sendChatWebSocket(chatPayload, {
+              onStep: upsertAgentStep,
+              onReplyMeta: (meta) => {
+                applyChatMeta(meta as Awaited<ReturnType<typeof api.sendChat>>);
+                streamingAssistId = `a_${Date.now()}_stream`;
+                setMessages((prev) => [
+                  ...prev,
+                  {
+                    id: streamingAssistId!,
+                    role: "assistant",
+                    text: "",
+                    timestamp: new Date().toISOString(),
+                    handoff: meta.handoff,
+                    handoff_reason: meta.handoff_reason ?? undefined,
+                    needs_confirmation: meta.needs_confirmation,
+                    eta_minutes: meta.eta_minutes ?? undefined,
+                    scheduled_for: meta.scheduled_for ?? undefined,
+                  },
+                ]);
+              },
+              onStreamBegin: ({ syncedVoice }) => {
+                usedSyncedChunks = syncedVoice;
+                if (syncedVoice) {
+                  usedWsTts = true;
+                  cancelSyncedChunkTts();
+                }
+              },
+              onTextChunk: (_index, text) => {
+                if (!streamingAssistId || !text) return;
+                setMessages((prev) =>
+                  prev.map((m) => {
+                    if (m.id !== streamingAssistId) return m;
+                    const gap = m.text && !m.text.endsWith(" ") && !text.startsWith(" ") ? " " : "";
+                    return { ...m, text: `${m.text}${gap}${text}` };
+                  })
+                );
+              },
+              onStreamEnd: () => {
+                // Text is complete here; TTS may still follow. Do not clear voice UI yet.
+                if (!usedSyncedChunks && channel === "text") {
+                  clearAgentTurn();
+                }
+              },
+              onReply: (full) => {
+                // Full menu text must appear before slow TTS finishes (reply arrives
+                // after all text_chunks, before tts_* in the text-first protocol).
+                applyChatMeta(full);
+                setLastReplyText(full.reply_text);
+                setLastReplySeq((n) => n + 1);
+                if (streamingAssistId) {
+                  setMessages((prev) =>
+                    prev.map((m) =>
+                      m.id === streamingAssistId
+                        ? {
+                            ...m,
+                            text: full.reply_text,
+                            handoff: full.handoff,
+                            handoff_reason: full.handoff_reason,
+                            needs_confirmation: full.needs_confirmation,
+                            eta_minutes: full.eta_minutes,
+                            scheduled_for: full.scheduled_for,
+                          }
+                        : m
+                    )
+                  );
+                }
+              },
+              onTtsChunkBegin: (index) => {
+                usedWsTts = true;
+                beginSyncedChunk(index);
+                setVoiceActivityPhase(index === 0 ? "preparing" : "playing");
+                upsertAgentStep({
+                  id: "voice",
+                  label: index === 0 ? "Preparing voice reply" : "Speaking",
+                  status: "active",
+                });
+              },
+              onTtsChunk: (data) => {
+                if (usedSyncedChunks) {
+                  appendSyncedChunkAudio(data);
+                  setVoiceActivityPhase("playing");
+                } else {
+                  appendStreamingTtsChunk(data);
+                }
+              },
+              onTtsChunkEnd: (index) => {
+                endSyncedChunk(index);
+                lastTtsOkIndex = index;
+                setVoiceActivityPhase("playing");
+                upsertAgentStep({
+                  id: "voice",
+                  label: "Speaking",
+                  status: "active",
+                });
+              },
+              onTtsStreamUsed: () => {
+                usedWsTts = true;
+              },
+              onTtsBegin: () => {
+                if (usedSyncedChunks) return;
+                usedWsTts = true;
+                setVoiceActivityPhase("preparing");
+                upsertAgentStep({
+                  id: "voice",
+                  label: "Preparing voice reply",
+                  status: "active",
+                });
+                beginStreamingTts();
+              },
+              onTtsEnd: () => {
+                if (usedSyncedChunks) return;
+                void endStreamingTts({
+                  onStartPlay: () => {
+                    setVoiceActivityPhase("playing");
+                    upsertAgentStep({
+                      id: "voice",
+                      label: "Speaking",
+                      status: "active",
+                    });
+                  },
+                }).finally(clearAgentTurn);
+              },
+              onTtsError: () => {
+                // Keep already-queued Urdu chunks playing; do not cancel into English TTS.
+                wsTtsFailed = true;
+              },
+            });
+          } catch {
+            res = await api.sendChat(chatPayload);
+          }
+        } else {
+          res = await api.sendChat(chatPayload);
+        }
+
+        // onReply may already have applied the full bubble; keep cart/meta in sync.
+        applyChatResponse(res);
+        setChatLoading(false);
+        if (usedSyncedChunks && !wsTtsFailed) {
+          void waitSyncedChunkPlayback().finally(clearAgentTurn);
+        } else if (usedSyncedChunks && wsTtsFailed) {
+          void waitSyncedChunkPlayback().finally(() => {
+            // Only full HTTP Urdu fallback if nothing played yet (avoids Urdu→English flip).
+            if (lastTtsOkIndex < 0) {
+              runVoiceReply(res.reply_text, true);
+            } else {
+              clearAgentTurn();
+            }
+          });
+        } else if (channel === "voice" && !usedWsTts) {
+          runVoiceReply(res.reply_text, true);
+        } else {
+          clearAgentTurn();
+        }
+        return;
       } catch (err) {
         setChatError(
           err instanceof Error
             ? err.message
             : "Could not reach Dastarkhwan AI. Please try again."
         );
+        clearAgentTurn();
+        return;
       } finally {
+        chatInFlight.current = false;
         setChatLoading(false);
       }
     },
-    [sessionId]
+    [sessionId, upsertAgentStep, handoffActive]
   );
 
   const confirmCurrentOrder = useCallback(async () => {
-    if (!sessionId) return null;
+    if (!sessionId || sessionId !== currentSession.current || handoffActive ||
+        chatInFlight.current || confirmInFlight.current) return null;
+    confirmInFlight.current = true;
     setConfirmLoading(true);
     setConfirmError(null);
 
@@ -421,6 +751,12 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
         scheduled_for: effectiveScheduled,
         order_type: effectiveScheduled ? "pickup" : "immediate",
       });
+
+      if (!api.isTrackableOrderId(res.order_id) || res.status === "rejected") {
+        throw new Error(
+          "Order could not be confirmed. Please check your cart and try again."
+        );
+      }
 
       const newOrder: TrackedOrder = {
         order_id: res.order_id,
@@ -456,6 +792,7 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
           }.`;
 
       setLastReplyText(confirmText);
+      setLastReplySeq((n) => n + 1);
       setMessages((prev) => [
         ...prev,
         {
@@ -473,9 +810,10 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
       );
       return null;
     } finally {
+      confirmInFlight.current = false;
       setConfirmLoading(false);
     }
-  }, [sessionId, scheduledFor, scheduledPickerValue, etaMinutes, pickupCode]);
+  }, [sessionId, scheduledFor, scheduledPickerValue, etaMinutes, pickupCode, handoffActive]);
 
   const submitOrderFeedback = useCallback(
     async (
@@ -495,6 +833,27 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
     [updateTrackedOrder]
   );
 
+  const startOrderEdit = useCallback(
+    async (orderId: string) => {
+      const sid = sessionId || localStorage.getItem(STORAGE_KEYS.sessionId);
+      if (!sid) return;
+      const res = await api.beginOrderEdit(sid, orderId);
+      setCart(res.cart);
+      setNeedsConfirmation(Boolean(res.needs_confirmation));
+      setEtaMinutes(res.eta_minutes ?? null);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `sys_edit_${Date.now()}`,
+          role: "system",
+          text: `Editing order ${orderId}. Your cart has your current items — tell me what to change, then confirm.`,
+          timestamp: new Date().toISOString(),
+        },
+      ]);
+    },
+    [sessionId]
+  );
+
   const value = useMemo<CustomerContextValue>(
     () => ({
       sessionId,
@@ -506,7 +865,11 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
       messages,
       chatLoading,
       chatError,
+      agentSteps,
+      agentTurnStartedAt,
+      voiceActivityPhase,
       lastReplyText,
+      lastReplySeq,
       needsConfirmation,
       handoffActive,
       handoffReason,
@@ -527,6 +890,7 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
       setCartOpen,
       sendChatMessage,
       confirmCurrentOrder,
+      startOrderEdit,
       confirmLoading,
       confirmError,
       trackedOrders,
@@ -543,7 +907,11 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
       messages,
       chatLoading,
       chatError,
+      agentSteps,
+      agentTurnStartedAt,
+      voiceActivityPhase,
       lastReplyText,
+      lastReplySeq,
       needsConfirmation,
       handoffActive,
       handoffReason,
@@ -561,6 +929,7 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
       cartOpen,
       sendChatMessage,
       confirmCurrentOrder,
+      startOrderEdit,
       confirmLoading,
       confirmError,
       trackedOrders,

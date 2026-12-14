@@ -665,7 +665,7 @@
       "unit": "kg",
       "stock": 25,
       "low_threshold": 5,
-      "expiry_date": "2026-12-14",
+      "expiry_date": "2027-01-25",
       "supplier": "Local Poultry Supplier"
     },
     {
@@ -701,7 +701,7 @@
       "unit": "kg",
       "stock": 6,
       "low_threshold": 2,
-      "expiry_date": "2026-12-12",
+      "expiry_date": "2027-01-15",
       "supplier": "Dairy Supplier"
     },
     {
@@ -737,7 +737,7 @@
       "unit": "kg",
       "stock": 12,
       "low_threshold": 3,
-      "expiry_date": "2026-12-13",
+      "expiry_date": "2027-01-20",
       "supplier": "Local Meat Supplier"
     },
     {

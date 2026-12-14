@@ -54,26 +54,47 @@ def draft_purchase_order(
             if isinstance(row, dict) and row.get("ingredient_id")
         )
 
-    items = []
+    # Collect low-stock ingredient IDs from BOTH active alerts AND live ingredient stock
+    candidate_ids: list[str] = []
+    seen_ids: set[str] = set()
+    suggested_by_id: dict[str, float] = {}
     for alert in alerts:
-        if alert.ingredient_id in already_drafted:
+        if alert.ingredient_id not in seen_ids:
+            seen_ids.add(alert.ingredient_id)
+            candidate_ids.append(alert.ingredient_id)
+            if alert.suggested_order_qty:
+                suggested_by_id[alert.ingredient_id] = alert.suggested_order_qty
+
+    live_query = db.query(IngredientModel).filter(
+        IngredientModel.stock <= IngredientModel.low_threshold
+    )
+    if ingredient_id:
+        live_query = live_query.filter(IngredientModel.ingredient_id == ingredient_id)
+    for ing in live_query.order_by(IngredientModel.ingredient_id.asc()).all():
+        if ing.ingredient_id not in seen_ids:
+            seen_ids.add(ing.ingredient_id)
+            candidate_ids.append(ing.ingredient_id)
+
+    items = []
+    for cid in candidate_ids:
+        if cid in already_drafted:
             continue
         ingredient = (
             db.query(IngredientModel)
-            .filter(IngredientModel.ingredient_id == alert.ingredient_id)
+            .filter(IngredientModel.ingredient_id == cid)
             .first()
         )
         if ingredient is None:
             continue
-        qty = alert.suggested_order_qty or _suggested_qty(db, ingredient)
+        qty = suggested_by_id.get(cid) or _suggested_qty(db, ingredient)
         items.append(
             {
                 "ingredient_id": ingredient.ingredient_id,
                 "name": ingredient.name,
                 "qty": qty,
                 "unit": ingredient.unit,
-                "supplier": ingredient.supplier,
-                "reason": "below safe stock for recent daily usage",
+                "supplier": ingredient.supplier or "Default Supplier",
+                "reason": "below safe stock threshold",
             }
         )
 

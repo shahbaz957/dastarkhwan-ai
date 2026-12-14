@@ -1,55 +1,142 @@
 @import "tailwindcss";
 
+/* ─── Dastarkhwan “Heritage table” palette ───
+   60% cream/stone neutrals · 30% white cards · 10% earth accent
+   Trust green = halal/live only · Agent teal = chat/AI affordances
+*/
 :root {
-  --background: #faf7f2;
-  --foreground: #1c1917;
-
-  /* Customer Design Tokens (Warm Editorial) */
-  --canvas: #faf7f2;
+  /* Surfaces — customer */
+  --background: #f8f2eb;
+  --foreground: #2f2b25;
+  --canvas: #f8f2eb;
   --surface: #ffffff;
-  --surface-soft: #f6f2eb;
-  --border-warm: #eae2d6;
-  --ink: #1c1917;
-  --ink-muted: #6b6258;
-  --terracotta: #c2410c;
-  --terracotta-dark: #9a3412;
-  --emerald-brand: #0f5132;
+  --surface-soft: #f0ebe3;
+  --border-warm: #e3dcd2;
+  --border-subtle: #ebe5dc;
+  --border-hover: #cfc6ba;
 
-  /* Admin Design Tokens (Light / Kitchen High-Contrast) */
-  --admin-bg: #f8fafc;
+  /* Text — customer */
+  --ink: #2f2b25;
+  --ink-muted: #6b6560;
+  --ink-faint: #918b84;
+  --ink-hover: #1f1c18;
+
+  /* Brand accent (earth / saffron) — primary CTAs only */
+  --terracotta: #8a6642;
+  --terracotta-dark: #735538;
+  --brand-soft: #f3e8dc;
+
+  /* Trust — halal, live, order success */
+  --emerald-brand: #2f4f3e;
+  --success-soft: #e8f0eb;
+
+  /* Agent — chat, links, AI highlights */
+  --agent: #2d6a5f;
+  --agent-soft: #e6f2f0;
+  --agent-border: #c5ddd8;
+
+  /* Semantic — customer */
+  --danger: #a32e2e;
+  --danger-soft: #faf0f0;
+  --danger-border: #e8caca;
+  --warn-text: #6b5344;
+  --warn-soft: #f5ede4;
+  --warn-border: #e0d0c0;
+
+  --chat-info-bg: var(--agent-soft);
+  --chat-info-border: var(--agent-border);
+  --chat-info-text: var(--agent);
+
+  /* Border radius — app default is md (0.5rem) */
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius: var(--radius-md);
+  --radius-lg: var(--radius-md);
+  --radius-xl: var(--radius-md);
+  --radius-2xl: var(--radius-md);
+  --radius-3xl: var(--radius-md);
+  --radius-full: 9999px;
+
+  --text-micro: 0.625rem;
+  --text-caption: 0.6875rem;
+
+  --shadow-card: 0 1px 2px rgba(47, 43, 37, 0.05);
+  --shadow-elevated: 0 4px 14px rgba(47, 43, 37, 0.07);
+
+  /* Admin — cool slate shell, shared earth accent */
+  --admin-bg: #f6f7f9;
   --admin-surface: #ffffff;
-  --admin-surface-muted: #f1f5f9;
-  --admin-border: #e2e8f0;
-  --admin-text: #0f172a;
-  --admin-text-muted: #475569;
-
-  --admin-brand: #b45309;
-  --admin-brand-hover: #92400e;
-  --admin-brand-soft: #fef3c7;
-
-  --admin-success-bg: #dcfce7;
-  --admin-success-text: #166534;
-  --admin-success-border: #86efac;
-
-  --admin-warn-bg: #fef9c3;
-  --admin-warn-text: #854d0e;
-  --admin-warn-border: #fde047;
-
-  --admin-danger-bg: #fee2e2;
+  --admin-surface-muted: #eef1f5;
+  --admin-border: #dce2ea;
+  --admin-text: #1a2332;
+  --admin-text-muted: #5c6778;
+  --admin-brand: #8a6642;
+  --admin-brand-hover: #735538;
+  --admin-brand-soft: #f3e8dc;
+  --admin-success-bg: #e8f0eb;
+  --admin-success-text: #2f4f3e;
+  --admin-success-border: #b8cfc2;
+  --admin-warn-bg: #f5ede4;
+  --admin-warn-text: #6b5344;
+  --admin-warn-border: #e0d0c0;
+  --admin-danger-bg: #faf0f0;
   --admin-danger-text: #991b1b;
-  --admin-danger-border: #fca5a5;
-
-  --admin-info-bg: #dbeafe;
-  --admin-info-text: #1e40af;
-  --admin-info-border: #93c5fd;
+  --admin-danger-border: #e8caca;
+  --admin-info-bg: #e6f2f0;
+  --admin-info-text: #2d6a5f;
+  --admin-info-border: #c5ddd8;
+  --admin-radius-card: var(--radius-md);
+  --admin-radius-control: var(--radius-md);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-jakarta), var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-serif: var(--font-playfair), Georgia, Cambria, "Times New Roman", serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-soft: var(--surface-soft);
+  --color-border-warm: var(--border-warm);
+  --color-border-subtle: var(--border-subtle);
+  --color-border-hover: var(--border-hover);
+
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-faint: var(--ink-faint);
+  --color-ink-hover: var(--ink-hover);
+
+  --color-terracotta: var(--terracotta);
+  --color-terracotta-dark: var(--terracotta-dark);
+  --color-brand-soft: var(--brand-soft);
+  --color-emerald-brand: var(--emerald-brand);
+  --color-success-soft: var(--success-soft);
+
+  --color-agent: var(--agent);
+  --color-agent-soft: var(--agent-soft);
+  --color-agent-border: var(--agent-border);
+
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-border: var(--danger-border);
+  --color-warn-text: var(--warn-text);
+  --color-warn-soft: var(--warn-soft);
+  --color-warn-border: var(--warn-border);
+  --color-chat-info-bg: var(--chat-info-bg);
+  --color-chat-info-border: var(--chat-info-border);
+  --color-chat-info-text: var(--chat-info-text);
+
+  --font-sans: var(--font-montserrat), ui-sans-serif, system-ui, sans-serif;
+
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --radius-xl: var(--radius-xl);
+  --radius-2xl: var(--radius-2xl);
+  --radius-3xl: var(--radius-3xl);
+  --radius-full: var(--radius-full);
+
+  --text-caption: 0.6875rem;
+  --text-micro: 0.625rem;
 
   --color-admin-bg: var(--admin-bg);
   --color-admin-surface: var(--admin-surface);
@@ -57,23 +144,18 @@
   --color-admin-border: var(--admin-border);
   --color-admin-text: var(--admin-text);
   --color-admin-text-muted: var(--admin-text-muted);
-
   --color-admin-brand: var(--admin-brand);
   --color-admin-brand-hover: var(--admin-brand-hover);
   --color-admin-brand-soft: var(--admin-brand-soft);
-
   --color-admin-success-bg: var(--admin-success-bg);
   --color-admin-success-text: var(--admin-success-text);
   --color-admin-success-border: var(--admin-success-border);
-
   --color-admin-warn-bg: var(--admin-warn-bg);
   --color-admin-warn-text: var(--admin-warn-text);
   --color-admin-warn-border: var(--admin-warn-border);
-
   --color-admin-danger-bg: var(--admin-danger-bg);
   --color-admin-danger-text: var(--admin-danger-text);
   --color-admin-danger-border: var(--admin-danger-border);
-
   --color-admin-info-bg: var(--admin-info-bg);
   --color-admin-info-text: var(--admin-info-text);
   --color-admin-info-border: var(--admin-info-border);
@@ -86,7 +168,19 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Reusable Admin Surface & Typography Helpers */
+.customer-card {
+  background-color: var(--surface);
+  border: 1px solid var(--border-warm);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+}
+
+.customer-card-flat {
+  background-color: var(--surface);
+  border: 1px solid var(--border-warm);
+  border-radius: var(--radius-md);
+}
+
 .admin-shell {
   background-color: var(--admin-bg);
   color: var(--admin-text);
@@ -96,15 +190,15 @@ body {
 .admin-card {
   background-color: var(--admin-surface);
   border: 1px solid var(--admin-border);
-  border-radius: 0.75rem;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  border-radius: var(--admin-radius-card);
+  box-shadow: 0 1px 2px rgba(26, 35, 50, 0.04);
 }
 
 .admin-btn-primary {
   background-color: var(--admin-brand);
   color: #ffffff;
   font-weight: 600;
-  border-radius: 0.5rem;
+  border-radius: var(--admin-radius-control);
   padding: 0.625rem 1.125rem;
   transition: background-color 150ms ease;
   cursor: pointer;
@@ -124,7 +218,7 @@ body {
   color: var(--admin-text);
   border: 1px solid var(--admin-border);
   font-weight: 600;
-  border-radius: 0.5rem;
+  border-radius: var(--admin-radius-control);
   padding: 0.625rem 1.125rem;
   cursor: pointer;
 }

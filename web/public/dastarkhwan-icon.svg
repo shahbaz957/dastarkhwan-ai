@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-label="Dastarkhwan AI icon">
+  <rect x="8" y="8" width="224" height="224" rx="56" fill="#0E3B2E"/>
+  <path d="M84 62 q36 -26 72 0" fill="none" stroke="#E8A33D" stroke-width="10" stroke-linecap="round"/>
+  <path d="M98 80 q22 -15 44 0" fill="none" stroke="#EA580C" stroke-width="10" stroke-linecap="round"/>
+  <path d="M48 158 a72 62 0 0 1 144 0 Z" fill="#FBF7F0"/>
+  <circle cx="120" cy="92" r="9" fill="#E8A33D"/>
+  <rect x="36" y="168" width="168" height="14" rx="7" fill="#EA580C"/>
+  <path d="M52 198 h136" stroke="#E8A33D" stroke-width="8" stroke-linecap="round" stroke-dasharray="2 16"/>
+</svg>

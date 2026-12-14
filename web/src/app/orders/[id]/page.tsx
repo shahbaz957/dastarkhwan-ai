@@ -25,7 +25,7 @@ function SingleOrderContent() {
       <div className="flex items-center justify-between">
         <Link
           href="/orders"
-          className="text-xs font-semibold text-amber-700 hover:text-amber-800"
+          className="text-xs font-semibold text-terracotta hover:text-warn-text"
         >
           &larr; Back to All Orders
         </Link>
@@ -35,7 +35,7 @@ function SingleOrderContent() {
       {orderId ? (
         <OrderStatusCard tracked={tracked} />
       ) : (
-        <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center text-sm text-zinc-600">
+        <div className="rounded-md border border-zinc-200 bg-white p-8 text-center text-sm text-zinc-600">
           Invalid order ID.
         </div>
       )}
@@ -47,7 +47,7 @@ export default function SingleOrderPage() {
   return (
     <Suspense
       fallback={
-        <div className="mx-auto max-w-3xl rounded-2xl border border-zinc-200 bg-white p-8 text-center text-sm text-zinc-500">
+        <div className="mx-auto max-w-3xl rounded-md border border-zinc-200 bg-white p-8 text-center text-sm text-zinc-500">
           Loading order status...
         </div>
       }
